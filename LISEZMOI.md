@@ -53,36 +53,37 @@ window.CONFIG = { urlScript: "https://script.google.com/macros/s/…/exec", nomE
 Ne partagez jamais le classeur en « Toute personne disposant du lien ». Les clés ne doivent
 pas être écrites dans le code ni envoyées dans un groupe WhatsApp.
 
-## 3. Mettre l'appli en ligne sur GitHub Pages (Windows, PowerShell)
+## 3. Mettre l'appli en ligne sur GitHub Pages
 
-Sur un compte GitHub gratuit, GitHub Pages publie un dépôt **public** : le code est
-visible de tous, mais il ne contient aucune donnée de l'église. Créez d'abord un dépôt vide
-sur github.com (par exemple `compta-eglise`), puis tapez ces commandes une par une :
+Le code est sur GitHub dans le dépôt `oulay2002/compta-eglise`, créé **privé**.
+Sur un compte GitHub gratuit, GitHub Pages ne publie qu'un dépôt **public** : le code
+devient visible de tous, mais il ne contient aucune donnée de l'église ni aucune clé.
+
+1. Sur github.com, ouvrez le dépôt `compta-eglise` > **Settings** > **General**, tout en bas
+   **Danger Zone** > **Change visibility** > **Public**, puis confirmez.
+2. Toujours dans **Settings**, ouvrez **Pages** > **Source : Deploy from a branch** >
+   branche **main**, dossier **/ (root)** > **Save**.
+3. Quelques minutes plus tard, l'adresse apparaît en haut de la page Pages :
+   `https://oulay2002.github.io/compta-eglise/`.
+
+Pour mettre à jour l'appli depuis votre PC Windows plus tard (PowerShell, une commande à la fois) :
 
 ```powershell
-cd C:\chemin\vers\appli
+git clone https://github.com/oulay2002/compta-eglise.git
 ```
 ```powershell
-git init
+cd compta-eglise
 ```
+Modifiez les fichiers (par exemple `js/config.js` ou `js/plan-comptes.js`), puis :
 ```powershell
 git add .
 ```
 ```powershell
-git commit -m "Première version de l'appli de comptabilité de l'église"
+git commit -m "Mise à jour"
 ```
 ```powershell
-git branch -M main
+git push
 ```
-```powershell
-git remote add origin https://github.com/VOTRE-COMPTE/compta-eglise.git
-```
-```powershell
-git push -u origin main
-```
-
-Puis sur github.com : **Settings > Pages > Deploy from a branch > main / (root) > Save**.
-L'adresse de l'appli apparaît quelques minutes plus tard.
 
 ## 4. Utilisation
 
