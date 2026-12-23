@@ -1,0 +1,549 @@
+/* Écrans de l'appli. */
+(function () {
+  var S = window.STOCKAGE, C = window.COMPTA, P = window.PLAN;
+  var contenu = document.getElementById("contenu");
+  var ecranActuel = "accueil";
+
+  // ---------- Outils ----------
+  function esc(s) { return String(s === undefined || s === null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function fmt(n) { return (Math.round(n || 0)).toLocaleString("fr-FR").replace(/\u202f|\u00a0/g, " ") + " F"; }
+  function aujourdhui() { return new Date().toISOString().slice(0, 10); }
+  function dateFr(d) { if (!d) return ""; var p = d.split("-"); return p[2] + "/" + p[1] + "/" + p[0]; }
+  function val(id) { var el = document.getElementById(id); return el ? el.value : ""; }
+  function num(id) { return Math.round(Number(String(val(id)).replace(/\s/g, "").replace(",", ".")) || 0); }
+  function peutSaisir() { return S.etat.role === "saisie"; }
+  function message(id, texte, genre) { var el = document.getElementById(id); if (el) el.innerHTML = '<div class="message ' + (genre || "info") + '">' + esc(texte) + "</div>"; }
+
+  function parametres() {
+    var p = null;
+    S.etat.operations.forEach(function (o) { if (o.type === "parametres") p = o.donnees; });
+    var d = P.defauts, r = {};
+    Object.keys(d).forEach(function (k) { r[k] = d[k]; });
+    var auj = new Date(); r.nomEglise = window.CONFIG.nomEglise; r.annee = auj.getFullYear() + (auj.getMonth() >= 9 ? 1 : 0); r.soutiens = ""; r.pasteurs = "";
+    if (p) Object.keys(p).forEach(function (k) { r[k] = p[k]; });
+    return r;
+  }
+
+  function operations(type) { return S.etat.operations.filter(function (o) { return o.type === type; }); }
+  function annulee(ref) { return C.operationAnnulee(S.etat.ecritures, ref); }
+
+  function enregistrer(type, date, donnees, ecritures, idMessage, apres) {
+    var op = { id: donnees.id || C.nouvelId("O"), date: date, type: type, donnees: donnees };
+    ecritures.forEach(function (e) { e.ref = op.id; });
+    return S.enregistrer(op, ecritures).then(function () {
+      bandeau();
+      if (apres) apres();
+      message(idMessage, S.etat.erreur ? S.etat.erreur : "Enregistré.", S.etat.erreur ? "info" : "ok");
+    }).catch(function (err) { message(idMessage, err.message || String(err), "erreur"); });
+  }
+
+  // ---------- Bandeau et menu ----------
+  var ECRANS = [
+    ["accueil", "Accueil"], ["billetage", "Billetage"], ["controle", "Contrôle et PV"], ["depenses", "Dépenses"],
+    ["banque", "Caisse et banque"], ["salaires", "Salaires"], ["dons", "Dons et legs"], ["journal", "Journal"],
+    ["etats", "États annuels"], ["ouverture", "Ouverture"], ["reglages", "Accès"]
+  ];
+
+  function menu() {
+    document.getElementById("menu").innerHTML = ECRANS.map(function (e) {
+      return '<button data-ecran="' + e[0] + '" class="' + (e[0] === ecranActuel ? "actif" : "") + '">' + e[1] + "</button>";
+    }).join("");
+    Array.prototype.forEach.call(document.querySelectorAll("#menu button"), function (b) {
+      b.onclick = function () { aller(b.getAttribute("data-ecran")); };
+    });
+  }
+
+  function bandeau() {
+    var t = [];
+    if (S.modeEssai()) t.push('<span class="alerte">Mode essai : données gardées seulement sur cet appareil</span>');
+    else t.push(S.etat.role === "saisie" ? "Accès : saisie" : S.etat.role === "lecture" ? "Accès : lecture seule" : "Accès : aucune clé");
+    if (S.etat.enAttente) t.push('<span class="alerte">' + S.etat.enAttente + " saisie(s) en attente d'envoi</span>");
+    if (S.etat.erreur) t.push('<span class="alerte">' + esc(S.etat.erreur) + "</span>");
+    document.getElementById("bandeau").innerHTML = t.join(" · ");
+    document.getElementById("titre").textContent = "Comptabilité – " + parametres().nomEglise;
+  }
+
+  function aller(ecran) { ecranActuel = ecran; menu(); (VUES[ecran] || VUES.accueil)(); try { window.scrollTo(0, 0); } catch (e) {} }
+
+  // ---------- Accueil ----------
+  function vueAccueil() {
+    var s = C.soldes(S.etat.ecritures);
+    var mois = aujourdhui().slice(0, 7);
+    var r = C.recapMensuel(S.etat.ecritures, mois);
+    var h = '<section class="carte"><h2>Soldes à ce jour</h2><div class="chiffres">' +
+      chiffre("Caisse", s["571"]) + chiffre("Banque", s["5211"]) + chiffre("Épargne", s["521E"]) +
+      chiffre("Dû à la CNPS", -(s["431"] || 0)) + chiffre("ITS dû aux impôts", -(s["447"] || 0)) + "</div></section>";
+    h += '<section class="carte"><h2>Mois en cours (' + mois + ")</h2>" + tableRecap([[mois, r]]) + "</section>";
+    if (!operations("ouverture").length) h += '<section class="carte"><div class="message info">Commencez par l\'écran « Ouverture » : soldes de caisse et de banque au 31 décembre, taux de la quote-part, liste des soutiens et des pasteurs.</div></section>';
+    if (!S.modeEssai()) h += '<section class="carte"><button class="secondaire" id="synchro">Envoyer les saisies en attente et relire le classeur</button><div id="msgSynchro"></div></section>';
+    contenu.innerHTML = h;
+    var b = document.getElementById("synchro");
+    if (b) b.onclick = function () { S.charger().then(function () { bandeau(); vueAccueil(); message("msgSynchro", S.etat.erreur || "Classeur relu.", S.etat.erreur ? "erreur" : "ok"); }); };
+  }
+  function chiffre(lib, v) { return '<div class="chiffre"><div class="lib">' + esc(lib) + '</div><div class="val">' + fmt(v || 0) + "</div></div>"; }
+
+  function tableRecap(lignes) {
+    var h = '<table><tr><th>Mois</th><th class="n">Dîmes</th><th class="n">Offrandes dim.</th><th class="n">Offrandes semaine</th><th class="n">Dons</th><th class="n">Quote-part</th><th class="n">Dépenses dim.</th><th class="n">Autres dépenses</th><th class="n">Salaires</th><th class="n">Net</th></tr>';
+    var t = { dimes: 0, offrandesDimanche: 0, offrandesSemaine: 0, dons: 0, quotePart: 0, depensesDimanche: 0, depensesAutres: 0, salaires: 0, net: 0 };
+    lignes.forEach(function (l) {
+      var r = l[1];
+      Object.keys(t).forEach(function (k) { t[k] += r[k]; });
+      h += "<tr><td>" + esc(l[0]) + "</td>" + ["dimes", "offrandesDimanche", "offrandesSemaine", "dons", "quotePart", "depensesDimanche", "depensesAutres", "salaires", "net"].map(function (k) { return '<td class="n">' + fmt(r[k]) + "</td>"; }).join("") + "</tr>";
+    });
+    if (lignes.length > 1) h += '<tr class="total"><td>Total</td>' + ["dimes", "offrandesDimanche", "offrandesSemaine", "dons", "quotePart", "depensesDimanche", "depensesAutres", "salaires", "net"].map(function (k) { return '<td class="n">' + fmt(t[k]) + "</td>"; }).join("") + "</tr>";
+    return h + "</table>";
+  }
+
+  // ---------- Ouverture ----------
+  function vueOuverture() {
+    var p = parametres();
+    var ouv = operations("ouverture");
+    var h = '<section class="carte"><h2>Ouverture de l\'exercice et paramètres</h2>';
+    h += '<div class="ligne"><div><label>Nom de l\'église</label><input id="o_nom" value="' + esc(p.nomEglise) + '"></div>' +
+      '<div><label>Exercice</label><input id="o_annee" type="number" value="' + esc(p.annee) + '"></div></div>';
+    h += '<h3>Quote-part</h3><div class="ligne"><div><label>Taux (%)</label><input id="o_taux" type="number" step="0.01" value="' + (p.quotePartTaux * 100) + '"></div>' +
+      '<div><label>Arrondi au multiple supérieur de (F)</label><input id="o_arr" type="number" value="' + esc(p.quotePartArrondi) + '"></div></div>';
+    h += '<h3>Soutiens de fin de mois</h3><p class="petit">Une ligne par bénéficiaire : nom ; EPOUSES ou ETUD ; montant habituel. Exemple : Mme K. ; EPOUSES ; 50000</p><textarea id="o_soutiens" rows="5">' + esc(p.soutiens) + "</textarea>";
+    h += '<h3>Pasteurs salariés</h3><p class="petit">Une ligne par pasteur : nom ; salaire brut mensuel. Exemple : Pasteur A. ; 300000</p><textarea id="o_pasteurs" rows="3">' + esc(p.pasteurs) + "</textarea>";
+    h += '<h3>Taux CNPS (à confirmer auprès de la CNPS)</h3><div class="ligne">' +
+      champTaux("o_rs", "Retraite, part du pasteur (%)", p.cnpsRetraiteSalarie) + champTaux("o_re", "Retraite, part de l'église (%)", p.cnpsRetraiteEmployeur) +
+      champTaux("o_pf", "Prestations familiales (%)", p.cnpsPrestationsFamiliales) + champTaux("o_mat", "Maternité (%)", p.cnpsMaternite) +
+      champTaux("o_at", "Accidents du travail (%)", p.cnpsAccidentTravail) + "</div>";
+    if (peutSaisir()) h += '<button class="principal" id="o_param">Enregistrer les paramètres</button>';
+    h += '<div id="msgParam"></div></section>';
+
+    h += '<section class="carte"><h2>Soldes de départ</h2>';
+    if (ouv.length && !ouv.every(function (o) { return annulee(o.id); })) {
+      var d = ouv[ouv.length - 1].donnees;
+      h += '<p>Ouverture enregistrée le ' + dateFr(ouv[ouv.length - 1].date) + " : caisse " + fmt(d.caisse) + ", banque " + fmt(d.banque) + ", épargne " + fmt(d.epargne) + ". Pour la corriger, annulez-la dans le Journal puis saisissez-la de nouveau.</p>";
+    } else {
+      h += '<div class="ligne"><div><label>Date d\'ouverture</label><input id="o_date" type="date" value="' + p.annee + '-01-01"></div>' +
+        '<div><label>Caisse au 31 décembre (F)</label><input id="o_caisse" inputmode="numeric"></div>' +
+        '<div><label>Banque au 31 décembre (F)</label><input id="o_banque" inputmode="numeric"></div>' +
+        '<div><label>Épargne au 31 décembre (F)</label><input id="o_epargne" inputmode="numeric"></div></div>';
+      if (peutSaisir()) h += '<button class="principal" id="o_ouvrir">Enregistrer les soldes de départ</button>';
+    }
+    h += '<div id="msgOuv"></div></section>';
+    contenu.innerHTML = h;
+
+    var bp = document.getElementById("o_param");
+    if (bp) bp.onclick = function () {
+      var d = {
+        nomEglise: val("o_nom"), annee: num("o_annee"), quotePartTaux: Number(val("o_taux")) / 100, quotePartArrondi: num("o_arr"),
+        soutiens: val("o_soutiens"), pasteurs: val("o_pasteurs"),
+        cnpsRetraiteSalarie: Number(val("o_rs")) / 100, cnpsRetraiteEmployeur: Number(val("o_re")) / 100,
+        cnpsPrestationsFamiliales: Number(val("o_pf")) / 100, cnpsMaternite: Number(val("o_mat")) / 100, cnpsAccidentTravail: Number(val("o_at")) / 100
+      };
+      enregistrer("parametres", aujourdhui(), d, [], "msgParam", bandeau);
+    };
+    var bo = document.getElementById("o_ouvrir");
+    if (bo) bo.onclick = function () {
+      var date = val("o_date");
+      var d = { caisse: num("o_caisse"), banque: num("o_banque"), epargne: num("o_epargne") };
+      enregistrer("ouverture", date, d, C.ecrituresOuverture(date, d.caisse, d.banque, d.epargne), "msgOuv", vueOuverture);
+    };
+  }
+  function champTaux(id, lib, v) { return '<div><label>' + esc(lib) + '</label><input id="' + id + '" type="number" step="0.01" value="' + Math.round(v * 10000) / 100 + '"></div>'; }
+
+  // ---------- Billetage ----------
+  function grilleBilletage(prefixe, detail, lectureSeule) {
+    var h = '<table class="billetage"><tr><th>Coupure</th><th class="n">Offrande (nombre)</th><th class="n">Dîme (nombre)</th></tr>';
+    function rangee(cle, lib) {
+      return "<tr><td>" + lib + "</td>" + ["offrande", "dime"].map(function (bloc) {
+        var v = detail && detail[bloc] && detail[bloc][cle] ? detail[bloc][cle] : "";
+        return '<td class="n"><input inputmode="numeric" data-bloc="' + bloc + '" data-cle="' + cle + '" class="' + prefixe + '" value="' + esc(v) + '"' + (lectureSeule ? " disabled" : "") + "></td>";
+      }).join("") + "</tr>";
+    }
+    h += '<tr><th colspan="3">Billets</th></tr>';
+    P.coupures.billets.forEach(function (v) { h += rangee("b" + v, v.toLocaleString("fr-FR") + " F"); });
+    h += '<tr><th colspan="3">Pièces</th></tr>';
+    P.coupures.pieces.forEach(function (v) { h += rangee("p" + v, v + " F"); });
+    h += '<tr class="total"><td>Total</td><td class="n" id="' + prefixe + '_to">0 F</td><td class="n" id="' + prefixe + '_td">0 F</td></tr></table>';
+    return h;
+  }
+  function lireGrille(prefixe) {
+    var d = { offrande: {}, dime: {} };
+    Array.prototype.forEach.call(document.querySelectorAll("input." + prefixe), function (i) {
+      var n = Math.round(Number(i.value) || 0);
+      if (n) d[i.getAttribute("data-bloc")][i.getAttribute("data-cle")] = n;
+    });
+    return d;
+  }
+  function brancherGrille(prefixe, auChangement) {
+    function maj() {
+      var t = C.totalBilletage(lireGrille(prefixe));
+      document.getElementById(prefixe + "_to").textContent = fmt(t.offrande);
+      document.getElementById(prefixe + "_td").textContent = fmt(t.dime);
+      if (auChangement) auChangement(t);
+    }
+    Array.prototype.forEach.call(document.querySelectorAll("input." + prefixe), function (i) { i.oninput = maj; });
+    maj();
+  }
+
+  function vueBilletage() {
+    var p = parametres();
+    var h = '<section class="carte"><h2>Billetage</h2>';
+    if (!peutSaisir()) { contenu.innerHTML = h + "<p>Lecture seule : la saisie est faite par la personne désignée.</p>" + listeBilletages() + "</section>"; return; }
+    h += '<div class="ligne"><div><label>Date</label><input id="b_date" type="date" value="' + aujourdhui() + '"></div>' +
+      '<div><label>Culte</label><select id="b_type"><option value="dimanche">Dimanche (dîmes et offrandes, quote-part)</option><option value="soir">Culte en semaine (offrandes, sans quote-part)</option></select></div>' +
+      '<div><label>Compté par (noms des compteurs présents)</label><input id="b_par" placeholder="Ex. : Kouassi, Yao, Aya"></div></div>';
+    h += grilleBilletage("bg", null, false);
+    h += '<div class="chiffres" style="margin-top:12px">' + '<div class="chiffre"><div class="lib">Total compté</div><div class="val" id="b_tot">0 F</div></div>' +
+      '<div class="chiffre"><div class="lib">Quote-part (' + Math.round(p.quotePartTaux * 100) + ' %)</div><div class="val" id="b_qp">0 F</div></div></div>';
+    h += '<button class="principal" id="b_ok">Enregistrer le billetage</button><div id="msgB"></div></section>';
+    h += '<section class="carte"><h2>Billetages enregistrés</h2>' + listeBilletages() + "</section>";
+    contenu.innerHTML = h;
+    function majTotaux(t) {
+      document.getElementById("b_tot").textContent = fmt(t.total);
+      var soir = val("b_type") === "soir";
+      document.getElementById("b_qp").textContent = soir ? "Aucune" : fmt(C.quotePart(t.total, p.quotePartTaux, p.quotePartArrondi));
+    }
+    brancherGrille("bg", majTotaux);
+    document.getElementById("b_type").onchange = function () { majTotaux(C.totalBilletage(lireGrille("bg"))); };
+    document.getElementById("b_ok").onclick = function () {
+      var detail = lireGrille("bg");
+      var t = C.totalBilletage(detail);
+      if (!t.total) { message("msgB", "Le billetage est vide.", "erreur"); return; }
+      if (!val("b_par").trim()) { message("msgB", "Indiquez qui a compté.", "erreur"); return; }
+      var type = val("b_type");
+      if (type === "soir") {
+        var fusion = Object.assign({}, detail.offrande);
+        Object.keys(detail.dime).forEach(function (k) { fusion[k] = (fusion[k] || 0) + detail.dime[k]; });
+        detail = { offrande: fusion, dime: {} };
+      }
+      var b = { id: C.nouvelId("B"), date: val("b_date"), type: type, detail: detail, comptePar: val("b_par"), taux: p.quotePartTaux, arrondi: p.quotePartArrondi };
+      enregistrer("billetage", b.date, b, C.ecrituresBilletage(b), "msgB", vueBilletage);
+    };
+  }
+
+  function listeBilletages() {
+    var l = operations("billetage").slice().reverse();
+    if (!l.length) return '<p class="petit">Aucun billetage pour le moment.</p>';
+    return "<table><tr><th>Date</th><th>Culte</th><th class=\"n\">Dîmes</th><th class=\"n\">Offrandes</th><th>Compté par</th></tr>" + l.map(function (o) {
+      var t = C.totalBilletage(o.donnees.detail);
+      return '<tr class="' + (annulee(o.id) ? "annulee" : "") + '"><td>' + dateFr(o.date) + "</td><td>" + (o.donnees.type === "soir" ? "Semaine" : "Dimanche") + '</td><td class="n">' + fmt(t.dime) + '</td><td class="n">' + fmt(t.offrande) + "</td><td>" + esc(o.donnees.comptePar) + "</td></tr>";
+    }).join("") + "</table>";
+  }
+
+  // ---------- Contrôle et procès-verbal ----------
+  function vueControle() {
+    var l = operations("billetage").filter(function (o) { return !annulee(o.id); }).slice().reverse();
+    var h = '<section class="carte ecran-seul"><h2>Contrôle du billetage et procès-verbal</h2>';
+    if (!l.length) { contenu.innerHTML = h + "<p>Aucun billetage enregistré.</p></section>"; return; }
+    h += '<label>Billetage à contrôler</label><select id="c_sel">' + l.map(function (o) {
+      return '<option value="' + esc(o.id) + '">' + dateFr(o.date) + " – " + (o.donnees.type === "soir" ? "culte en semaine" : "dimanche") + " – " + fmt(C.totalBilletage(o.donnees.detail).total) + "</option>";
+    }).join("") + "</select>";
+    h += '<p class="petit">Saisissez le recomptage fait par l\'équipe. L\'appli compare coupure par coupure avec ce qui a été enregistré.</p>';
+    h += '<div id="c_grille"></div><div id="c_res"></div>';
+    h += '<button class="principal" id="c_pv">Imprimer le procès-verbal</button></section><div id="pv" class="pv"></div>';
+    contenu.innerHTML = h;
+    function choisir() {
+      var op = l.filter(function (o) { return o.id === val("c_sel"); })[0];
+      document.getElementById("c_grille").innerHTML = grilleBilletage("rc", null, false);
+      brancherGrille("rc", function () {
+        var c = C.controleBilletage(op.donnees.detail, lireGrille("rc"));
+        var r = document.getElementById("c_res");
+        if (c.conforme) r.innerHTML = '<div class="message ok">Le recomptage correspond au billetage enregistré.</div>';
+        else r.innerHTML = '<div class="message erreur">Écart total : ' + fmt(c.ecartMontant) + "</div><table><tr><th>Bloc</th><th>Coupure</th><th class=\"n\">Enregistré</th><th class=\"n\">Recompté</th><th class=\"n\">Écart</th></tr>" + c.ecarts.map(function (e) {
+          return "<tr><td>" + (e.bloc === "dime" ? "Dîme" : "Offrande") + "</td><td>" + libCoupure(e.coupure) + '</td><td class="n">' + e.enregistre + '</td><td class="n">' + e.recompte + '</td><td class="n ecart">' + (e.ecart > 0 ? "+" : "") + e.ecart + "</td></tr>";
+        }).join("") + "</table>";
+      });
+    }
+    document.getElementById("c_sel").onchange = choisir;
+    choisir();
+    document.getElementById("c_pv").onclick = function () {
+      var op = l.filter(function (o) { return o.id === val("c_sel"); })[0];
+      document.getElementById("pv").innerHTML = procesVerbal(op);
+      window.print();
+    };
+  }
+  function libCoupure(cle) { return (cle.charAt(0) === "b" ? "Billet de " : "Pièce de ") + Number(cle.slice(1)).toLocaleString("fr-FR") + " F"; }
+
+  function procesVerbal(op) {
+    var p = parametres(), b = op.donnees, t = C.totalBilletage(b.detail);
+    var h = "<h2>Procès-verbal de billetage – " + esc(p.nomEglise) + "</h2><p>Culte du " + dateFr(op.date) + (b.type === "soir" ? " (culte en semaine)" : " (dimanche)") + ". Compté par : " + esc(b.comptePar) + ".</p>";
+    h += '<table><tr><th>Coupure</th><th class="n">Offrande (nb)</th><th class="n">Offrande (F)</th><th class="n">Dîme (nb)</th><th class="n">Dîme (F)</th></tr>';
+    P.coupures.billets.map(function (v) { return "b" + v; }).concat(P.coupures.pieces.map(function (v) { return "p" + v; })).forEach(function (cle) {
+      var v = Number(cle.slice(1)), no = (b.detail.offrande || {})[cle] || 0, nd = (b.detail.dime || {})[cle] || 0;
+      h += "<tr><td>" + libCoupure(cle) + '</td><td class="n">' + no + '</td><td class="n">' + fmt(no * v) + '</td><td class="n">' + nd + '</td><td class="n">' + fmt(nd * v) + "</td></tr>";
+    });
+    h += '<tr class="total"><td>Total</td><td></td><td class="n">' + fmt(t.offrande) + '</td><td></td><td class="n">' + fmt(t.dime) + "</td></tr></table>";
+    var lignes = S.etat.ecritures.filter(function (e) { return e.date === op.date && (e.ref === op.id && e.type === "quote_part" || e.type === "depense" && e.mode === "dimanche") && !annulee(e.ref); });
+    h += "<h3>Dépenses du jour</h3><table><tr><th>Libellé</th><th>Pièce</th><th class=\"n\">Montant</th></tr>";
+    var totD = 0;
+    lignes.forEach(function (e) { totD += e.montant; h += "<tr><td>" + esc(e.libelle) + "</td><td>" + esc(e.piece || "") + '</td><td class="n">' + fmt(e.montant) + "</td></tr>"; });
+    h += '<tr class="total"><td colspan="2">Total des dépenses</td><td class="n">' + fmt(totD) + "</td></tr></table>";
+    h += "<h3>Résultat du jour</h3><table><tr><td>Total compté</td><td class=\"n\">" + fmt(t.total) + "</td></tr><tr><td>Dépenses du jour</td><td class=\"n\">" + fmt(totD) + '</td></tr><tr class="total"><td>Reste du jour</td><td class="n">' + fmt(t.total - totD) + "</td></tr>";
+    h += "<tr><td>Solde de caisse après ce culte</td><td class=\"n\">" + fmt(C.soldes(S.etat.ecritures, op.date)["571"]) + "</td></tr></table>";
+    h += "<p>Nous, soussignés, reconnaissons l'exactitude du billetage et des dépenses ci-dessus.</p><div class=\"signatures\">" +
+      String(b.comptePar || "").split(/[,;]/).filter(function (n) { return n.trim(); }).concat(["Gestionnaire financier"]).map(function (n) { return "<div>" + esc(n.trim()) + "<br>Signature :</div>"; }).join("") + "</div>";
+    return h;
+  }
+
+  // ---------- Dépenses ----------
+  function vueDepenses() {
+    var h = '<section class="carte"><h2>Dépenses</h2>';
+    if (!peutSaisir()) { contenu.innerHTML = h + "<p>Lecture seule.</p></section>" + sectionDernieres("depense"); return; }
+    h += '<label>Type de dépense</label><select id="d_mode"><option value="dimanche">Dépense du dimanche</option><option value="fonctionnement">Charge de fonctionnement (assurance, réparations…)</option><option value="fin_de_mois">Soutiens de fin de mois</option></select><div id="d_form"></div><div id="msgD"></div></section>';
+    contenu.innerHTML = h + sectionDernieres("depense");
+    document.getElementById("d_mode").onchange = formDepense;
+    formDepense();
+  }
+
+  function optionsCategories(mode) {
+    return P.depenses.filter(function (c) { return c.modes.indexOf(mode) >= 0 && !c.auto; }).map(function (c) { return '<option value="' + c.code + '">' + esc(c.libelle) + "</option>"; }).join("");
+  }
+
+  function formDepense() {
+    var mode = val("d_mode"), f = document.getElementById("d_form");
+    if (mode === "fin_de_mois") {
+      var soutiens = lignesListe(parametres().soutiens);
+      var h = '<div class="ligne"><div><label>Date du paiement</label><input id="d_date" type="date" value="' + aujourdhui() + '"></div><div><label>Payé par</label><select id="d_moyen"><option value="caisse">Caisse</option><option value="banque">Banque</option></select></div></div>';
+      if (!soutiens.length) h += '<div class="message info">Ajoutez la liste des soutiens dans l\'écran Ouverture.</div>';
+      h += "<table><tr><th>Payer</th><th>Bénéficiaire</th><th>Soutien</th><th class=\"n\">Montant (F)</th></tr>" + soutiens.map(function (s, i) {
+        var cat = C.categorie(s[1]) ? s[1] : "AUTRES";
+        return '<tr><td><input type="checkbox" class="d_coche" data-i="' + i + '" checked></td><td>' + esc(s[0]) + "</td><td>" + esc(C.categorie(cat).libelle) + '</td><td class="n"><input class="d_mt" data-i="' + i + '" value="' + esc(s[2]) + '" style="width:120px;text-align:right"></td></tr>';
+      }).join("") + "</table>";
+      h += '<button class="principal" id="d_ok">Enregistrer les soutiens cochés</button>';
+      f.innerHTML = h;
+      document.getElementById("d_ok").onclick = function () {
+        var date = val("d_date"), moyen = val("d_moyen"), ecr = [], liste = [];
+        Array.prototype.forEach.call(document.querySelectorAll(".d_coche"), function (c) {
+          if (!c.checked) return;
+          var i = Number(c.getAttribute("data-i")), s = soutiens[i];
+          var mt = Math.round(Number(document.querySelector('.d_mt[data-i="' + i + '"]').value.replace(/\s/g, "")) || 0);
+          if (!mt) return;
+          var cat = C.categorie(s[1]) ? s[1] : "AUTRES";
+          liste.push({ beneficiaire: s[0], categorie: cat, montant: mt });
+          ecr = ecr.concat(C.ecrituresDepense({ date: date, mode: "fin_de_mois", categorie: cat, beneficiaire: s[0], montant: mt, moyen: moyen }));
+        });
+        if (!ecr.length) { message("msgD", "Aucun soutien coché.", "erreur"); return; }
+        enregistrer("depense", date, { mode: "fin_de_mois", moyen: moyen, lignes: liste }, ecr, "msgD", vueDepenses);
+      };
+      return;
+    }
+    f.innerHTML = '<div class="ligne"><div><label>Date</label><input id="d_date" type="date" value="' + aujourdhui() + '"></div>' +
+      '<div><label>Catégorie</label><select id="d_cat">' + optionsCategories(mode) + "</select></div>" +
+      '<div><label>Bénéficiaire ou objet</label><input id="d_ben"></div>' +
+      '<div><label>Montant (F)</label><input id="d_mt" inputmode="numeric"></div>' +
+      '<div><label>Payé par</label><select id="d_moyen"><option value="caisse">Caisse</option><option value="banque">Banque</option></select></div>' +
+      '<div><label>N° de pièce justificative</label><input id="d_piece"></div></div><button class="principal" id="d_ok">Enregistrer la dépense</button>';
+    document.getElementById("d_ok").onclick = function () {
+      var d = { date: val("d_date"), mode: mode, categorie: val("d_cat"), beneficiaire: val("d_ben"), montant: num("d_mt"), moyen: val("d_moyen"), piece: val("d_piece") };
+      if (!d.montant) { message("msgD", "Indiquez le montant.", "erreur"); return; }
+      enregistrer("depense", d.date, d, C.ecrituresDepense(d), "msgD", vueDepenses);
+    };
+  }
+
+  function lignesListe(texte) {
+    return String(texte || "").split(/\n/).map(function (l) { return l.split(";").map(function (x) { return x.trim(); }); }).filter(function (l) { return l[0]; });
+  }
+
+  function sectionDernieres(type) {
+    var l = S.etat.ecritures.filter(function (e) { return e.type === type; }).slice(-15).reverse();
+    if (!l.length) return "";
+    return '<section class="carte"><h2>Dernières saisies</h2><table><tr><th>Date</th><th>Libellé</th><th class="n">Montant</th></tr>' + l.map(function (e) {
+      return '<tr class="' + (annulee(e.ref) ? "annulee" : "") + '"><td>' + dateFr(e.date) + "</td><td>" + esc(e.libelle) + '</td><td class="n">' + fmt(e.montant) + "</td></tr>";
+    }).join("") + "</table></section>";
+  }
+
+  // ---------- Caisse et banque ----------
+  function vueBanque() {
+    var s = C.soldes(S.etat.ecritures);
+    var h = '<section class="carte"><h2>Caisse et banque</h2><div class="chiffres">' + chiffre("Caisse", s["571"]) + chiffre("Banque", s["5211"]) + chiffre("Épargne", s["521E"]) + "</div>";
+    if (peutSaisir()) {
+      h += '<div class="ligne"><div><label>Date</label><input id="m_date" type="date" value="' + aujourdhui() + '"></div>' +
+        '<div><label>Mouvement</label><select id="m_nat">' + Object.keys(C.MOUVEMENTS).map(function (k) { return '<option value="' + k + '">' + esc(C.MOUVEMENTS[k].libelle) + "</option>"; }).join("") + "</select></div>" +
+        '<div><label>Montant (F)</label><input id="m_mt" inputmode="numeric"></div><div><label>Note ou n° de bordereau</label><input id="m_note"></div></div>' +
+        '<button class="principal" id="m_ok">Enregistrer le mouvement</button><div id="msgM"></div>';
+    }
+    h += '<p class="petit">Contrôle chaque mois : le solde Banque ci-dessus doit être égal au solde du relevé bancaire.</p></section>';
+    contenu.innerHTML = h + sectionDernieres("mouvement");
+    var b = document.getElementById("m_ok");
+    if (b) b.onclick = function () {
+      var m = { date: val("m_date"), nature: val("m_nat"), montant: num("m_mt"), note: val("m_note") };
+      if (!m.montant) { message("msgM", "Indiquez le montant.", "erreur"); return; }
+      enregistrer("mouvement", m.date, m, C.ecrituresMouvement(m), "msgM", vueBanque);
+    };
+  }
+
+  // ---------- Salaires ----------
+  function vueSalaires() {
+    var p = parametres(), pasteurs = lignesListe(p.pasteurs);
+    var h = '<section class="carte"><h2>Salaires des pasteurs</h2><div class="message info">Les salaires ne sont pas encore déclarés à la CNPS ni aux impôts. L\'appli calcule et suit les montants dus, mais les déclarations restent à faire par l\'église. Taux à confirmer auprès de la CNPS.</div>';
+    if (peutSaisir()) {
+      h += '<div class="ligne"><div><label>Pasteur</label><select id="s_nom">' + pasteurs.map(function (x, i) { return '<option value="' + i + '">' + esc(x[0]) + "</option>"; }).join("") + '</select></div>' +
+        '<div><label>Mois</label><input id="s_mois" type="month" value="' + aujourdhui().slice(0, 7) + '"></div>' +
+        '<div><label>Date du prélèvement</label><input id="s_date" type="date" value="' + aujourdhui() + '"></div>' +
+        '<div><label>Salaire brut (F)</label><input id="s_brut" inputmode="numeric"></div>' +
+        '<div><label>ITS retenu (F, selon le bulletin)</label><input id="s_its" inputmode="numeric" value="0"></div></div><div id="s_calc"></div>' +
+        '<button class="principal" id="s_ok">Enregistrer le salaire</button><div id="msgS"></div>';
+      if (!pasteurs.length) h += '<div class="message info">Ajoutez la liste des pasteurs salariés dans l\'écran Ouverture.</div>';
+    }
+    contenu.innerHTML = h + "</section>" + sectionDernieres("salaire");
+    if (!peutSaisir() || !pasteurs.length) return;
+    function remplir() { document.getElementById("s_brut").value = pasteurs[Number(val("s_nom"))][1] || ""; calc(); }
+    function calc() {
+      var c = C.calculSalaire(num("s_brut"), num("s_its"), p);
+      document.getElementById("s_calc").innerHTML = '<table style="margin-top:12px"><tr><td>Net versé au pasteur (banque)</td><td class="n">' + fmt(c.net) + "</td></tr><tr><td>ITS dû aux impôts</td><td class=\"n\">" + fmt(c.its) + "</td></tr><tr><td>Part du pasteur due à la CNPS (retraite + CMU)</td><td class=\"n\">" + fmt(c.cnpsSalarie) + "</td></tr><tr><td>Charges de l'église dues à la CNPS</td><td class=\"n\">" + fmt(c.chargesEglise) + '</td></tr><tr class="total"><td>Coût total pour l\'église</td><td class="n">' + fmt(c.brut + c.chargesEglise) + "</td></tr></table>";
+    }
+    document.getElementById("s_nom").onchange = remplir;
+    document.getElementById("s_brut").oninput = calc;
+    document.getElementById("s_its").oninput = calc;
+    remplir();
+    document.getElementById("s_ok").onclick = function () {
+      var s = { date: val("s_date"), mois: val("s_mois"), pasteur: pasteurs[Number(val("s_nom"))][0], brut: num("s_brut"), its: num("s_its"), taux: p };
+      if (!s.brut) { message("msgS", "Indiquez le salaire brut.", "erreur"); return; }
+      var d = { date: s.date, mois: s.mois, pasteur: s.pasteur, brut: s.brut, its: s.its };
+      enregistrer("salaire", s.date, d, C.ecrituresSalaire(s), "msgS", vueSalaires);
+    };
+  }
+
+  // ---------- Dons et legs ----------
+  function vueDons() {
+    var h = '<section class="carte ecran-seul"><h2>Dons et legs</h2>';
+    if (peutSaisir()) {
+      h += '<div class="ligne"><div><label>Date</label><input id="g_date" type="date" value="' + aujourdhui() + '"></div>' +
+        '<div><label>Donateur</label><input id="g_don"></div>' +
+        '<div><label>Forme</label><select id="g_forme"><option value="argent">En argent</option><option value="nature">En nature (véhicule, terrain, bâtiment…)</option></select></div>' +
+        '<div id="g_moyen_bloc"><label>Reçu en</label><select id="g_moyen"><option value="caisse">Caisse</option><option value="banque">Banque</option></select></div>' +
+        '<div id="g_immo_bloc" style="display:none"><label>Bien reçu</label><select id="g_immo">' + P.immobilisations.map(function (i) { return '<option value="' + i.code + '">' + esc(i.libelle) + "</option>"; }).join("") + "</select></div>" +
+        '<div><label>Montant ou valeur (F)</label><input id="g_mt" inputmode="numeric"></div>' +
+        '<div><label>Description du bien</label><input id="g_desc"></div>' +
+        '<div><label>Origine des fonds</label><input id="g_orig"></div>' +
+        '<div><label>Conditions ou affectation</label><input id="g_cond"></div></div>' +
+        '<button class="principal" id="g_ok">Enregistrer le don ou legs</button><div id="msgG"></div>';
+    }
+    h += '<button class="secondaire" id="g_print">Imprimer le registre des donateurs</button></section>';
+    h += '<section class="carte">' + registreDonateurs() + "</section>";
+    contenu.innerHTML = h;
+    var forme = document.getElementById("g_forme");
+    if (forme) forme.onchange = function () {
+      var n = forme.value === "nature";
+      document.getElementById("g_immo_bloc").style.display = n ? "" : "none";
+      document.getElementById("g_moyen_bloc").style.display = n ? "none" : "";
+    };
+    var b = document.getElementById("g_ok");
+    if (b) b.onclick = function () {
+      var d = { date: val("g_date"), donateur: val("g_don"), forme: val("g_forme"), moyen: val("g_moyen"), immobilisation: val("g_immo"), montant: num("g_mt"), description: val("g_desc"), origine: val("g_orig"), conditions: val("g_cond") };
+      if (!d.donateur || !d.montant) { message("msgG", "Indiquez le donateur et le montant ou la valeur.", "erreur"); return; }
+      enregistrer("don", d.date, d, C.ecrituresDon(d), "msgG", vueDons);
+    };
+    document.getElementById("g_print").onclick = function () { window.print(); };
+  }
+
+  function registreDonateurs() {
+    var p = parametres(), l = operations("don");
+    var h = "<h2>Registre des donateurs – " + esc(p.nomEglise) + "</h2>";
+    if (!l.length) return h + '<p class="petit">Aucun don ou legs enregistré.</p>';
+    h += "<table><tr><th>N°</th><th>Date</th><th>Donateur</th><th>Forme</th><th class=\"n\">Montant ou valeur</th><th>Origine des fonds</th><th>Conditions</th></tr>";
+    l.forEach(function (o, i) {
+      var d = o.donnees;
+      h += '<tr class="' + (annulee(o.id) ? "annulee" : "") + '"><td>' + (i + 1) + "</td><td>" + dateFr(o.date) + "</td><td>" + esc(d.donateur) + "</td><td>" + (d.forme === "nature" ? "Nature : " + esc(d.description || d.immobilisation) : "Argent") + '</td><td class="n">' + fmt(d.montant) + "</td><td>" + esc(d.origine) + "</td><td>" + esc(d.conditions) + "</td></tr>";
+    });
+    return h + '</table><p class="petit">À recopier dans le registre papier coté et paraphé, signé par le représentant légal.</p>';
+  }
+
+  // ---------- Journal ----------
+  function vueJournal() {
+    var mois = aujourdhui().slice(0, 7);
+    var h = '<section class="carte"><h2>Journal</h2><div class="ligne"><div><label>Mois</label><input id="j_mois" type="month" value="' + mois + '"></div></div><div id="j_liste"></div><div id="msgJ"></div></section>';
+    contenu.innerHTML = h;
+    function lister() {
+      var m = val("j_mois");
+      var l = S.etat.ecritures.filter(function (e) { return e.date.slice(0, 7) === m; });
+      var vus = {};
+      var t = '<table><tr><th>Date</th><th>Libellé</th><th>Débit</th><th>Crédit</th><th class="n">Montant</th><th></th></tr>';
+      l.forEach(function (e) {
+        var bouton = "";
+        if (peutSaisir() && e.type !== "annulation" && !annulee(e.ref) && !vus[e.ref]) { bouton = '<button class="danger" data-ref="' + esc(e.ref) + '">Annuler l\'opération</button>'; vus[e.ref] = true; }
+        t += '<tr class="' + (annulee(e.ref) && e.type !== "annulation" ? "annulee" : "") + '"><td>' + dateFr(e.date) + "</td><td>" + esc(e.libelle) + '</td><td title="' + esc(C.libelleCompte(e.debit)) + '">' + esc(e.debit) + '</td><td title="' + esc(C.libelleCompte(e.credit)) + '">' + esc(e.credit) + '</td><td class="n">' + fmt(e.montant) + "</td><td>" + bouton + "</td></tr>";
+      });
+      t += "</table>";
+      if (!l.length) t = '<p class="petit">Aucune écriture ce mois-ci.</p>';
+      document.getElementById("j_liste").innerHTML = t + '<button class="secondaire" id="j_csv">Exporter le journal (CSV pour Excel)</button> <button class="secondaire" id="j_sauv">Télécharger une sauvegarde complète</button>';
+      Array.prototype.forEach.call(document.querySelectorAll("#j_liste button.danger"), function (b) {
+        b.onclick = function () {
+          var motif = prompt("Motif de l'annulation (obligatoire) :");
+          if (!motif) return;
+          var ref = b.getAttribute("data-ref");
+          var ecr = C.ecrituresAnnulation(S.etat.ecritures, ref, aujourdhui(), motif);
+          var op = { id: C.nouvelId("A"), date: aujourdhui(), type: "annulation", donnees: { ref: ref, motif: motif } };
+          S.enregistrer(op, ecr).then(function () { bandeau(); lister(); message("msgJ", "Opération annulée par contre-passation.", "ok"); }).catch(function (err) { message("msgJ", err.message, "erreur"); });
+        };
+      });
+      document.getElementById("j_csv").onclick = function () { telecharger("journal-" + m + ".csv", csvJournal(l), "text/csv"); };
+      document.getElementById("j_sauv").onclick = function () { telecharger("sauvegarde-comptabilite-" + aujourdhui() + ".json", S.exporterSauvegarde(), "application/json"); };
+    }
+    document.getElementById("j_mois").onchange = lister;
+    lister();
+  }
+
+  function csvJournal(l) {
+    var lignes = [["Date", "Libellé", "Compte débité", "Compte crédité", "Montant", "Pièce", "Référence"]];
+    l.forEach(function (e) { lignes.push([e.date, e.libelle, e.debit, e.credit, e.montant, e.piece || "", e.ref]); });
+    return "\ufeff" + lignes.map(function (r) { return r.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(";"); }).join("\r\n");
+  }
+
+  function telecharger(nom, texte, type) {
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([texte], { type: type }));
+    a.download = nom; document.body.appendChild(a); a.click(); a.remove();
+  }
+
+  // ---------- États annuels ----------
+  var anneeEtats = null;
+  function vueEtats() {
+    var p = parametres(), an = String(anneeEtats || p.annee), debut = an + "-01-01", fin = an + "-12-31";
+    var E = S.etat.ecritures;
+    var cr = C.compteDeResultat(E.filter(function (e) { return e.type !== "ouverture"; }), debut, fin);
+    var bi = C.bilan(E, fin);
+    var fl = C.fluxTresorerie(E, debut, fin);
+    var h = '<section class="carte"><h2>États annuels ' + an + " – " + esc(p.nomEglise) + '</h2><p class="petit">Présentation simplifiée à faire valider par le responsable comptable avant tout dépôt.</p><div class="ligne ecran-seul"><div><label>Exercice</label><input id="e_an" type="number" value="' + an + '"></div></div><button class="secondaire ecran-seul" id="e_print">Imprimer les états</button></section>';
+    h += '<section class="carte"><h2>Compte de résultat (ressources et emplois)</h2>' + tableComptes("Ressources", cr.ressources, cr.totalRessources) + tableComptes("Emplois", cr.emplois, cr.totalEmplois) +
+      '<p><strong>' + (cr.resultat >= 0 ? "Excédent" : "Déficit") + " de l'exercice : " + fmt(Math.abs(cr.resultat)) + "</strong></p></section>";
+    h += '<section class="carte"><h2>Bilan au 31/12/' + an + "</h2>" + tableComptes("Actif", bi.actif, bi.totalActif) + tableComptes("Fonds et dettes", bi.passif, bi.totalPassif) +
+      (bi.equilibre ? '<p class="petit">Bilan équilibré.</p>' : '<div class="message erreur">Bilan déséquilibré : vérifiez les saisies.</div>') + "</section>";
+    h += '<section class="carte"><h2>Tableau des flux de trésorerie</h2>' + tableComptes("Encaissements", fl.entrees, fl.totalEntrees) + tableComptes("Décaissements", fl.sorties, fl.totalSorties) +
+      "<p>Variation de la trésorerie : <strong>" + fmt(fl.variation) + "</strong></p></section>";
+    var moisL = [];
+    for (var m = 1; m <= 12; m++) { var k = an + "-" + (m < 10 ? "0" : "") + m; moisL.push([k, C.recapMensuel(E, k)]); }
+    h += '<section class="carte"><h2>État des ressources et des dépenses, mois par mois</h2>' + tableRecap(moisL) + "</section>";
+    contenu.innerHTML = h;
+    document.getElementById("e_an").onchange = function () { anneeEtats = num("e_an"); vueEtats(); };
+    document.getElementById("e_print").onclick = function () { window.print(); };
+  }
+
+  function tableComptes(titre, lignes, total) {
+    return "<h3>" + esc(titre) + '</h3><table><tr><th>Compte</th><th>Libellé</th><th class="n">Montant</th></tr>' + lignes.map(function (l) {
+      return "<tr><td>" + esc(l.compte) + "</td><td>" + esc(l.libelle) + '</td><td class="n">' + fmt(l.montant) + "</td></tr>";
+    }).join("") + '<tr class="total"><td></td><td>Total</td><td class="n">' + fmt(total) + "</td></tr></table>";
+  }
+
+  // ---------- Accès ----------
+  function vueReglages() {
+    var h = '<section class="carte"><h2>Accès à l\'appli</h2>';
+    if (S.modeEssai()) h += '<div class="message info">Mode essai : aucune adresse de script n\'est configurée dans js/config.js. Les données restent sur cet appareil. Voir le guide LISEZMOI.md.</div>';
+    h += '<label>Clé d\'accès (saisie ou lecture, donnée par le gestionnaire financier)</label><input id="r_cle" type="password" autocomplete="off">' +
+      '<button class="principal" id="r_ok">Enregistrer la clé sur cet appareil</button><div id="msgR"></div></section>';
+    contenu.innerHTML = h;
+    document.getElementById("r_ok").onclick = function () {
+      S.definirCle(val("r_cle"));
+      S.charger().then(function () {
+        bandeau();
+        message("msgR", S.etat.erreur ? S.etat.erreur : (S.etat.role === "saisie" ? "Clé de saisie acceptée." : "Clé de lecture acceptée."), S.etat.erreur ? "erreur" : "ok");
+      });
+    };
+  }
+
+  var VUES = { accueil: vueAccueil, ouverture: vueOuverture, billetage: vueBilletage, controle: vueControle, depenses: vueDepenses, banque: vueBanque, salaires: vueSalaires, dons: vueDons, journal: vueJournal, etats: vueEtats, reglages: vueReglages };
+
+  // Démarrage
+  menu();
+  contenu.innerHTML = '<section class="carte"><p>Chargement…</p></section>';
+  S.charger().then(function () {
+    bandeau();
+    if (!S.modeEssai() && !S.aUneCle()) aller("reglages"); else aller("accueil");
+  });
+  window.addEventListener("online", function () { S.synchroniser().then(bandeau); });
+})();

@@ -1,0 +1,122 @@
+// Tests du moteur comptable. Lancer : node tests/test-compta.js
+var assert = require("assert");
+var C = require("../js/compta.js");
+var ok = 0;
+function t(nom, f) { f(); ok++; console.log("ok - " + nom); }
+
+// Dimanche 4 janvier 2026, tiré du fichier Excel 2026.
+var detail = {
+  offrande: { b10000: 8, b5000: 7, b2000: 24, b1000: 80, b500: 117, p100: 19, p50: 4 },
+  dime:     { b10000: 88, b5000: 38, b2000: 17, b1000: 17, b500: 9 }
+};
+
+t("billetage du 4 janvier 2026 = Excel", function () {
+  var r = C.totalBilletage(detail);
+  assert.strictEqual(r.offrande, 303600);
+  assert.strictEqual(r.dime, 1125500);
+  assert.strictEqual(r.total, 1429100);
+});
+
+t("quote-part 12 % arrondie à la centaine supérieure = Excel (4 dimanches de janvier)", function () {
+  assert.strictEqual(C.quotePart(1429100), 171500);
+  assert.strictEqual(C.quotePart(1033930), 124100);
+  assert.strictEqual(C.quotePart(1131500), 135800);
+  assert.strictEqual(C.quotePart(678700), 81500);
+});
+
+t("offrandes du soir sans quote-part", function () {
+  var l = C.ecrituresBilletage({ id: "B2", date: "2027-01-06", type: "soir", detail: { offrande: { b1000: 10 } } });
+  assert.strictEqual(l.length, 1);
+  assert.strictEqual(l[0].credit, "70443");
+  assert.strictEqual(l[0].montant, 10000);
+});
+
+t("contrôle du billetage : écart par coupure", function () {
+  var recompte = JSON.parse(JSON.stringify(detail));
+  recompte.dime.b5000 = 37;
+  var c = C.controleBilletage(detail, recompte);
+  assert.strictEqual(c.conforme, false);
+  assert.strictEqual(c.ecarts.length, 1);
+  assert.strictEqual(c.ecartMontant, -5000);
+  assert.strictEqual(C.controleBilletage(detail, detail).conforme, true);
+});
+
+// Une petite année complète.
+var E = [];
+E = E.concat(C.ecrituresOuverture("2027-01-01", 200000, 5000000, 0));
+E = E.concat(C.ecrituresBilletage({ id: "B1", date: "2027-01-03", type: "dimanche", detail: detail }));
+E = E.concat(C.ecrituresDepense({ id: "D1", date: "2027-01-03", mode: "dimanche", categorie: "CULTE", beneficiaire: "vin", montant: 20000, moyen: "caisse" }));
+E = E.concat(C.ecrituresDepense({ id: "D2", date: "2027-01-31", mode: "fin_de_mois", categorie: "EPOUSES", beneficiaire: "Mme X", montant: 50000, moyen: "caisse" }));
+E = E.concat(C.ecrituresDepense({ id: "D3", date: "2027-01-15", mode: "fonctionnement", categorie: "ASSUR", beneficiaire: "véhicule du pasteur", montant: 150000, moyen: "banque" }));
+E = E.concat(C.ecrituresMouvement({ id: "M1", date: "2027-01-04", nature: "versement_banque", montant: 1000000 }));
+E = E.concat(C.ecrituresDon({ id: "G1", date: "2027-01-10", donateur: "M. Y", forme: "argent", moyen: "caisse", montant: 300000 }));
+E = E.concat(C.ecrituresDon({ id: "G2", date: "2027-01-12", donateur: "Famille Z", forme: "nature", immobilisation: "VEHIC", description: "Véhicule", montant: 4000000 }));
+E = E.concat(C.ecrituresSalaire({ id: "S1", date: "2027-01-31", pasteur: "Pasteur A", brut: 300000, its: 15000 }));
+
+t("chaque écriture est équilibrée (débit = crédit)", function () {
+  assert.ok(C.verifierEquilibre(E));
+});
+
+t("salaire : net + retenues = brut", function () {
+  var s = C.calculSalaire(300000, 15000);
+  assert.strictEqual(s.net + s.its + s.cnpsSalarie, 300000);
+  assert.strictEqual(s.cnpsSalarie, Math.round(300000 * 0.063) + 500);
+});
+
+t("bilan équilibré, legs en immobilisation", function () {
+  var b = C.bilan(E, "2027-12-31");
+  assert.ok(b.equilibre, JSON.stringify(b));
+  assert.ok(b.actif.some(function (a) { return a.compte === "245" && a.montant === 4000000; }));
+  assert.ok(b.passif.some(function (p) { return p.compte === "167" && p.montant === 4000000; }));
+});
+
+t("compte de résultat : ressources − emplois", function () {
+  var r = C.compteDeResultat(E, "2027-01-01", "2027-12-31");
+  var s = C.calculSalaire(300000, 15000);
+  assert.strictEqual(r.totalRessources, 1429100 + 300000);
+  assert.strictEqual(r.totalEmplois, 171500 + 20000 + 50000 + 150000 + 300000 + s.chargesEglise);
+  assert.strictEqual(r.resultat, r.totalRessources - r.totalEmplois);
+});
+
+t("soldes caisse et banque reportés", function () {
+  var s = C.soldes(E);
+  var net = C.calculSalaire(300000, 15000).net;
+  assert.strictEqual(s["571"], 200000 + 1429100 - 171500 - 20000 - 50000 - 1000000 + 300000);
+  assert.strictEqual(s["5211"], 5000000 + 1000000 - 150000 - net);
+});
+
+t("dettes CNPS et ITS suivies jusqu'au paiement", function () {
+  var s = C.soldes(E);
+  assert.strictEqual(-s["447"], 15000);
+  var c = C.calculSalaire(300000, 15000);
+  assert.strictEqual(-s["431"], c.cnpsSalarie + c.chargesEglise);
+  var E2 = E.concat(C.ecrituresMouvement({ id: "M2", date: "2027-02-15", nature: "paiement_its", montant: 15000 }));
+  assert.strictEqual(C.soldes(E2)["447"] || 0, 0);
+});
+
+t("annulation : la contre-passation remet les soldes", function () {
+  var avant = C.soldes(E)["571"];
+  var E2 = E.concat(C.ecrituresAnnulation(E, "D1", "2027-01-05", "erreur de montant"));
+  assert.strictEqual(C.soldes(E2)["571"], avant + 20000);
+  assert.ok(C.operationAnnulee(E2, "D1"));
+  assert.ok(C.verifierEquilibre(E2));
+});
+
+t("flux de trésorerie : les virements caisse-banque ne comptent pas", function () {
+  var f = C.fluxTresorerie(E, "2027-01-01", "2027-12-31");
+  var s0 = C.soldes(E.filter(function (e) { return e.type === "ouverture"; }));
+  var s1 = C.soldes(E);
+  var variation = (s1["571"] + s1["5211"]) - (s0["571"] + s0["5211"]);
+  assert.strictEqual(f.variation, variation);
+});
+
+t("récapitulatif mensuel", function () {
+  var r = C.recapMensuel(E, "2027-01");
+  assert.strictEqual(r.dimes, 1125500);
+  assert.strictEqual(r.offrandesDimanche, 303600);
+  assert.strictEqual(r.quotePart, 171500);
+  assert.strictEqual(r.depensesDimanche, 20000);
+  assert.strictEqual(r.depensesAutres, 200000);
+});
+
+console.log("\n" + ok + " tests réussis");

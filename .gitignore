@@ -1,0 +1,5 @@
+# Aucune donnée de l'église dans ce dépôt
+*.xlsx
+*.json
+!package.json
+node_modules/
