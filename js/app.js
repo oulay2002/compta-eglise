@@ -30,6 +30,14 @@
   function enregistrer(type, date, donnees, ecritures, idMessage, apres) {
     var op = { id: donnees.id || C.nouvelId("O"), date: date, type: type, donnees: donnees };
     ecritures.forEach(function (e) { e.ref = op.id; });
+    var soldesApres = C.soldes(S.etat.ecritures.concat(ecritures));
+    var noms = { "571": "de caisse", "5211": "de banque", "521E": "d'épargne" };
+    for (var c in noms) {
+      if ((soldesApres[c] || 0) < 0 && ecritures.some(function (e) { return e.credit === c; })) {
+        message(idMessage, "Rien n'est enregistré : le solde " + noms[c] + " deviendrait négatif (" + fmt(soldesApres[c]) + "). Vérifiez le montant, ou saisissez d'abord les soldes de départ dans l'écran Ouverture.", "erreur");
+        return Promise.resolve(false);
+      }
+    }
     return S.enregistrer(op, ecritures).then(function () {
       bandeau();
       if (apres) apres();
@@ -250,6 +258,8 @@
       });
     }
     document.getElementById("c_sel").onchange = choisir;
+    var dernierDimanche = l.filter(function (o) { return o.donnees.type !== "soir"; })[0];
+    if (dernierDimanche) document.getElementById("c_sel").value = dernierDimanche.id;
     choisir();
     document.getElementById("c_pv").onclick = function () {
       var op = l.filter(function (o) { return o.id === val("c_sel"); })[0];
