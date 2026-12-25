@@ -103,7 +103,12 @@
     var c = categorie(d.categorie);
     if (!c) throw new Error("Catégorie inconnue : " + d.categorie);
     var tresor = d.moyen === "banque" ? "5211" : "571";
-    var lib = c.libelle + (d.beneficiaire ? " – " + d.beneficiaire : "");
+    var lib;
+    if (c.precision) {
+      var prec = String(d.precision || "").trim() || String(d.beneficiaire || "").trim();
+      if (!prec) throw new Error("Précisez la dépense « Autre ».");
+      lib = (c.libelleJournal || c.libelle) + " : " + prec + (d.beneficiaire && String(d.beneficiaire).trim() !== prec ? " – " + d.beneficiaire : "");
+    } else lib = c.libelle + (d.beneficiaire ? " – " + d.beneficiaire : "");
     return [ligne(d.date, lib, c.compte, tresor, d.montant, d.id, { type: "depense", mode: d.mode, categorie: c.code, piece: d.piece || "", beneficiaire: d.beneficiaire || "" })];
   }
 

@@ -2,7 +2,7 @@
  * PLAN DE COMPTES ET CATÉGORIES – à faire relire par le responsable comptable.
  * C'est le seul fichier à modifier pour changer un numéro de compte, un libellé
  * ou une catégorie. Les numéros marqués "guide" viennent du guide d'application
- * SYCEBNL (OHADA) ; les autres sont marqués "a_confirmer".
+ * SYCEBNL (OHADA), "syscohada" du plan SYSCOHADA révisé ; les autres sont marqués "a_confirmer".
  *
  * Classe des comptes : 1 fonds et dettes à long terme, 2 immobilisations,
  * 4 tiers, 5 trésorerie, 6 emplois (charges), 7 ressources (produits),
@@ -31,8 +31,16 @@
       // Emplois
       "6050":  { libelle: "Autres achats (culte : vin, piles…)", statut: "guide" },
       "6055":  { libelle: "Fournitures de bureau", statut: "guide" },
-      "605E":  { libelle: "Électricité et eau", statut: "a_confirmer" },
+      "6051":  { libelle: "Fournitures non stockables – eau", statut: "syscohada" },
+      "6052":  { libelle: "Fournitures non stockables – électricité", statut: "syscohada" },
+      "605E":  { libelle: "Électricité et eau (ancien compte de l'appli)", statut: "a_confirmer" },
+      "6056":  { libelle: "Achats de petit matériel et outillage", statut: "syscohada" },
       "6181":  { libelle: "Voyages et déplacements", statut: "guide" },
+      "622":   { libelle: "Locations et charges locatives", statut: "syscohada" },
+      "627":   { libelle: "Publicité, publications, relations publiques", statut: "syscohada" },
+      "628":   { libelle: "Frais de télécommunications", statut: "syscohada" },
+      "633":   { libelle: "Frais de formation", statut: "syscohada" },
+      "6384":  { libelle: "Missions", statut: "guide" },
       "624":   { libelle: "Entretien et réparations", statut: "a_confirmer" },
       "625":   { libelle: "Primes d'assurance", statut: "a_confirmer" },
       "631":   { libelle: "Frais bancaires", statut: "a_confirmer" },
@@ -43,6 +51,7 @@
       "6522":  { libelle: "Soutien aux épouses de pasteurs", statut: "a_confirmer" },
       "6523":  { libelle: "Soutien aux étudiants pasteurs en formation", statut: "a_confirmer" },
       "6524":  { libelle: "Aides sociales aux fidèles", statut: "a_confirmer" },
+      "6525":  { libelle: "Soutiens alloués aux départements de l'église", statut: "a_confirmer" },
       "658":   { libelle: "Autres charges de fonctionnement", statut: "a_confirmer" },
       "6611":  { libelle: "Rémunérations des pasteurs et employés", statut: "guide" },
       "664":   { libelle: "Charges sociales (part de l'église)", statut: "guide" },
@@ -62,17 +71,34 @@
       { code: "QUOTE",   libelle: "Quote-part bureau national", compte: "6521", modes: ["dimanche"], auto: true },
       { code: "CULTE",   libelle: "Achats du culte (vin, piles…)", compte: "6050", modes: ["dimanche", "fonctionnement"] },
       { code: "BUREAU",  libelle: "Fournitures de bureau (encre…)", compte: "6055", modes: ["dimanche", "fonctionnement"] },
-      { code: "ELEC",    libelle: "Électricité et eau (CIE, SODECI)", compte: "605E", modes: ["fonctionnement"] },
+      // ELEC (605E) : remplacé par SODECI et CIE ; gardé pour lire les saisies passées.
+      { code: "ELEC",    libelle: "Électricité et eau (CIE, SODECI)", compte: "605E", modes: ["fonctionnement"], masque: true },
+      { code: "EAU",     libelle: "SODECI (eau)", compte: "6051", modes: ["fonctionnement"] },
+      { code: "ELECT",   libelle: "CIE (électricité)", compte: "6052", modes: ["fonctionnement"] },
       { code: "TRANSP",  libelle: "Transport et déplacements", compte: "6181", modes: ["dimanche", "fonctionnement"] },
       { code: "RECEPT",  libelle: "Réceptions et accueil", compte: "6383", modes: ["dimanche", "fonctionnement"] },
+      { code: "MISSION", libelle: "Missions et évangélisation", compte: "6384", modes: ["dimanche", "fonctionnement"] },
+      { code: "LOCAT",   libelle: "Locations (chaises, bâches, sono, salle)", compte: "622", modes: ["dimanche", "fonctionnement"] },
+      { code: "TELEC",   libelle: "Téléphone et internet", compte: "628", modes: ["dimanche", "fonctionnement"] },
+      { code: "AFFICH",  libelle: "Affiches et banderoles", compte: "627", modes: ["dimanche", "fonctionnement"] },
+      { code: "FORMAT",  libelle: "Formation des responsables", compte: "633", modes: ["dimanche", "fonctionnement"] },
+      { code: "PMATER",  libelle: "Petit matériel (ustensiles, rallonges…)", compte: "6056", modes: ["dimanche", "fonctionnement"] },
       { code: "REPAR",   libelle: "Entretien et réparations de l'église", compte: "624", modes: ["fonctionnement"] },
       { code: "ASSUR",   libelle: "Assurances (véhicule du pasteur…)", compte: "625", modes: ["fonctionnement"] },
-      { code: "GROUPES", libelle: "Activités des groupes (chorale…)", compte: "638", modes: ["dimanche", "fonctionnement"] },
+      // GROUPES : remplacé par « Soutien à un département » ; gardé pour lire les saisies passées.
+      { code: "GROUPES", libelle: "Activités des groupes (chorale…)", compte: "638", modes: ["dimanche", "fonctionnement"], masque: true },
+      { code: "DEPART",  libelle: "Soutien à un département", compte: "6525", modes: ["dimanche", "fonctionnement"], departement: true },
       { code: "PASTDIM", libelle: "Versement à un pasteur (dimanche)", compte: "652", modes: ["dimanche"] },
-      { code: "AIDES",   libelle: "Aides sociales aux fidèles", compte: "6524", modes: ["dimanche", "fonctionnement"] },
+      // Aides sociales : un même compte 6524, une catégorie par type (le total reste celui du compte).
+      { code: "AIDE_ORPH",  libelle: "Aide sociale : orphelins", compte: "6524", modes: ["dimanche", "fonctionnement"], aide: true },
+      { code: "AIDE_DEMUN", libelle: "Aide sociale : démunis", compte: "6524", modes: ["dimanche", "fonctionnement"], aide: true },
+      { code: "AIDE_MALAD", libelle: "Aide sociale : maladie", compte: "6524", modes: ["dimanche", "fonctionnement"], aide: true },
+      { code: "AIDE_DEUIL", libelle: "Aide sociale : deuil", compte: "6524", modes: ["dimanche", "fonctionnement"], aide: true },
+      { code: "AIDE_MARI",  libelle: "Aide sociale : mariage", compte: "6524", modes: ["dimanche", "fonctionnement"], aide: true },
+      { code: "AIDES",   libelle: "Aide sociale : autre", compte: "6524", modes: ["dimanche", "fonctionnement"], aide: true },
       { code: "EPOUSES", libelle: "Soutien aux épouses de pasteurs", compte: "6522", modes: ["fin_de_mois"] },
       { code: "ETUD",    libelle: "Soutien aux étudiants en formation", compte: "6523", modes: ["fin_de_mois"] },
-      { code: "AUTRES",  libelle: "Autres charges de fonctionnement", compte: "658", modes: ["dimanche", "fonctionnement", "fin_de_mois"] }
+      { code: "AUTRES",  libelle: "Autre (à préciser)", libelleJournal: "Autre", compte: "658", modes: ["dimanche", "fonctionnement", "fin_de_mois"], precision: true }
     ],
 
     // Immobilisations possibles pour un legs ou un don en nature.

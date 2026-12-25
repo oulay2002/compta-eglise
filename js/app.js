@@ -403,7 +403,7 @@
   }
 
   function optionsCategories(mode) {
-    return P.depenses.filter(function (c) { return c.modes.indexOf(mode) >= 0 && !c.auto; }).map(function (c) { return '<option value="' + c.code + '">' + esc(c.libelle) + "</option>"; }).join("");
+    return P.depenses.filter(function (c) { return c.modes.indexOf(mode) >= 0 && !c.auto && !c.masque; }).map(function (c) { return '<option value="' + c.code + '">' + esc(c.libelle) + "</option>"; }).join("");
   }
 
   function formDepense() {
@@ -436,12 +436,41 @@
     }
     f.innerHTML = '<div class="ligne"><div><label>Date</label><input id="d_date" type="date" value="' + aujourdhui() + '"></div>' +
       '<div><label>Catégorie</label><select id="d_cat">' + optionsCategories(mode) + "</select></div>" +
+      '<div id="d_extra" hidden></div>' +
       '<div><label>Bénéficiaire ou objet</label><input id="d_ben"></div>' +
       '<div><label>Montant (F)</label><input id="d_mt" inputmode="numeric"></div>' +
       '<div><label>Payé par</label><select id="d_moyen"><option value="caisse">Caisse</option><option value="banque">Banque</option></select></div>' +
       '<div><label>N° de pièce justificative</label><input id="d_piece"></div></div><button class="principal" id="d_ok">Enregistrer la dépense</button>';
+    // Noms de départements déjà écrits, repris comme suggestions (évite deux orthographes).
+    var departements = [];
+    operations("depense").forEach(function (o) { var d = o.donnees || {}; if (d.departement && departements.indexOf(d.departement) < 0) departements.push(d.departement); });
+    departements.sort();
+    function extra() {
+      var c = C.categorie(val("d_cat")) || {}, e = document.getElementById("d_extra"), lb = document.getElementById("d_ben").previousElementSibling;
+      lb.textContent = c.departement ? "Objet (facultatif)" : "Bénéficiaire ou objet";
+      if (c.departement) {
+        e.hidden = false;
+        e.innerHTML = '<label>Nom du département</label><input id="d_dep" list="d_dep_liste" autocomplete="off" placeholder="Ex. : Chorale"><datalist id="d_dep_liste">' +
+          departements.map(function (n) { return '<option value="' + esc(n) + '">'; }).join("") + "</datalist>";
+      } else if (c.precision) {
+        e.hidden = false;
+        e.innerHTML = '<label>Précisez la dépense (obligatoire)</label><input id="d_prec" placeholder="Ex. : achat de bâches">';
+      } else { e.hidden = true; e.innerHTML = ""; }
+    }
+    document.getElementById("d_cat").onchange = extra; extra();
     document.getElementById("d_ok").onclick = function () {
+      var c = C.categorie(val("d_cat")) || {};
       var d = { date: val("d_date"), mode: mode, categorie: val("d_cat"), beneficiaire: val("d_ben"), montant: num("d_mt"), moyen: val("d_moyen"), piece: val("d_piece") };
+      if (c.precision) {
+        d.precision = val("d_prec").trim();
+        if (!d.precision) { message("msgD", "Précisez la dépense : écrivez de quoi il s'agit.", "erreur"); return; }
+      }
+      if (c.departement) {
+        var dep = val("d_dep").trim().replace(/\s+/g, " ");
+        if (!dep) { message("msgD", "Écrivez le nom du département soutenu.", "erreur"); return; }
+        departements.forEach(function (n) { if (n.toLowerCase() === dep.toLowerCase()) dep = n; });
+        d.departement = dep; d.beneficiaire = dep + (val("d_ben").trim() ? " (" + val("d_ben").trim() + ")" : "");
+      }
       if (!d.montant) { message("msgD", "Indiquez le montant.", "erreur"); return; }
       enregistrer("depense", d.date, d, C.ecrituresDepense(d), "msgD", vueDepenses);
     };
@@ -612,6 +641,27 @@
     a.download = nom; document.body.appendChild(a); a.click(); a.remove();
   }
 
+  // Totaux de l'année par département et par type d'aide sociale (opérations annulées exclues).
+  function tableauSoutiens(an) {
+    var dep = {}, aides = {}, nD = 0, nA = 0;
+    operations("depense").forEach(function (o) {
+      if (String(o.date).slice(0, 4) !== String(an) || annulee(o.id)) return;
+      var d = o.donnees || {}, l = d.lignes || [d];
+      l.forEach(function (x) {
+        var c = C.categorie(x.categorie) || {}, mt = Math.round(Number(x.montant) || 0);
+        if (c.departement) { var n = x.departement || x.beneficiaire || "?"; dep[n] = (dep[n] || 0) + mt; nD++; }
+        if (c.aide) { aides[c.libelle] = (aides[c.libelle] || 0) + mt; nA++; }
+      });
+    });
+    function table(titre, o) {
+      var k = Object.keys(o).sort(), t = 0;
+      var r = '<h3>' + titre + '</h3><table><tr><th>Nom</th><th class="n">Montant</th></tr>' + k.map(function (n) { t += o[n]; return "<tr><td>" + esc(n) + '</td><td class="n">' + fmt(o[n]) + "</td></tr>"; }).join("");
+      return r + '<tr class="total"><td>Total</td><td class="n">' + fmt(t) + "</td></tr></table>";
+    }
+    if (!nD && !nA) return "";
+    return '<section class="carte"><h2>Soutiens aux départements et aides sociales ' + an + "</h2>" + (nD ? table("Par département", dep) : "") + (nA ? table("Aides sociales par type", aides) : "") + "</section>";
+  }
+
   // ---------- États annuels ----------
   var anneeEtats = null;
   function vueEtats() {
@@ -627,6 +677,7 @@
       (bi.equilibre ? '<p class="petit">Bilan équilibré.</p>' : '<div class="message erreur">Bilan déséquilibré : vérifiez les saisies.</div>') + "</section>";
     h += '<section class="carte"><h2>Tableau des flux de trésorerie</h2>' + tableComptes("Encaissements", fl.entrees, fl.totalEntrees) + tableComptes("Décaissements", fl.sorties, fl.totalSorties) +
       "<p>Variation de la trésorerie : <strong>" + fmt(fl.variation) + "</strong></p></section>";
+    h += tableauSoutiens(an);
     var moisL = moisDeLAnnee(E, an);
     h += '<section class="carte"><h2>État des ressources et des dépenses, mois par mois</h2>' + tableRecap(moisL) + "</section>";
     contenu.innerHTML = h;
