@@ -11,6 +11,25 @@
   function dateFr(d) { if (!d) return ""; var p = d.split("-"); return p[2] + "/" + p[1] + "/" + p[0]; }
   function val(id) { var el = document.getElementById(id); return el ? el.value : ""; }
   function num(id) { return Math.round(Number(String(val(id)).replace(/\s/g, "").replace(",", ".")) || 0); }
+  // Séparateur de milliers dans les cases de montant (attribut data-montant) : 80000 s'affiche 80 000.
+  // La valeur lue reste un nombre entier : num() et les lectures retirent les espaces.
+  function grouper(chiffres) { return chiffres.replace(/^0+(?=\d)/, "").replace(/\B(?=(\d{3})+(?!\d))/g, " "); }
+  function formaterCase(el, garderCurseur) {
+    var v = String(el.value || ""), chiffres = v.replace(/\D/g, "");
+    var f = grouper(chiffres);
+    if (f === v) return;
+    var pos = garderCurseur && el.selectionStart != null ? el.selectionStart : null, avant = 0;
+    if (pos != null) avant = v.slice(0, pos).replace(/\D/g, "").length;
+    el.value = f;
+    if (pos != null) {
+      var i = 0, n = 0;
+      while (i < f.length && n < avant) { if (/\d/.test(f[i])) n++; i++; }
+      try { el.setSelectionRange(i, i); } catch (e) {}
+    }
+  }
+  function formaterMontants(racine) { Array.prototype.forEach.call((racine || document).querySelectorAll("input[data-montant]"), function (el) { if (el !== document.activeElement) formaterCase(el, false); }); }
+  document.addEventListener("input", function (ev) { var el = ev.target; if (el && el.hasAttribute && el.hasAttribute("data-montant")) formaterCase(el, true); }, true);
+  if (window.MutationObserver) new MutationObserver(function () { formaterMontants(document.getElementById("contenu")); }).observe(document.getElementById("contenu") || document.body, { childList: true, subtree: true });
   function peutSaisir() { return S.etat.role === "saisie"; }
   function message(id, texte, genre) { var el = document.getElementById(id); if (el) { el.innerHTML = '<div class="message ' + (genre || "info") + '">' + esc(texte) + "</div>"; try { el.scrollIntoView({ block: "center" }); } catch (e) {} } }
 
@@ -228,13 +247,13 @@
       if (!types.some(function (y) { return y[0] === t; })) types.push([t, (C.categorie(t) || {}).libelle || t]);
       return '<div class="ligne-personne"><input class="ls_nom" aria-label="Nom" placeholder="Nom" value="' + esc(x[0] || "") + '">' +
         '<select class="ls_type" aria-label="Fonction">' + types.map(function (y) { return '<option value="' + esc(y[0]) + '"' + (y[0] === t ? " selected" : "") + ">" + esc(y[1]) + "</option>"; }).join("") + "</select>" +
-        '<input class="ls_mt" aria-label="Montant" placeholder="Montant (F)" inputmode="numeric" value="' + esc(x[2] || "") + '">' +
+        '<input class="ls_mt" aria-label="Montant" placeholder="Montant (F)" inputmode="numeric" data-montant value="' + esc(x[2] || "") + '">' +
         '<button class="retirer" type="button" title="Retirer cette ligne" aria-label="Retirer cette ligne">✕</button></div>';
     }
     function lignePasteur(x) {
       return '<div class="ligne-personne"><input class="lp_nom" aria-label="Nom" placeholder="Nom" value="' + esc(x[0] || "") + '">' +
         '<input class="lp_fct" aria-label="Fonction" placeholder="Fonction (facultatif)" value="' + esc(x[2] || "") + '">' +
-        '<input class="lp_mt" aria-label="Salaire brut" placeholder="Salaire brut (F)" inputmode="numeric" value="' + esc(x[1] || "") + '">' +
+        '<input class="lp_mt" aria-label="Salaire brut" placeholder="Salaire brut (F)" inputmode="numeric" data-montant value="' + esc(x[1] || "") + '">' +
         '<button class="retirer" type="button" title="Retirer cette ligne" aria-label="Retirer cette ligne">✕</button></div>';
     }
     function remplir(id, lignes, fabrique, vide) {
@@ -297,9 +316,9 @@
       h += '<p>Ouverture enregistrée le ' + dateFr(ouv[ouv.length - 1].date) + " : caisse " + fmt(d.caisse) + ", banque " + fmt(d.banque) + ", épargne " + fmt(d.epargne) + ". Pour la corriger, annulez-la dans le Journal puis saisissez-la de nouveau.</p>";
     } else {
       h += '<div class="ligne"><div><label>Date d\'ouverture</label><input id="o_date" type="date" value="' + p.annee + '-01-01"></div>' +
-        '<div><label>Caisse au 31 décembre (F)</label><input id="o_caisse" inputmode="numeric"></div>' +
-        '<div><label>Banque au 31 décembre (F)</label><input id="o_banque" inputmode="numeric"></div>' +
-        '<div><label>Épargne au 31 décembre (F)</label><input id="o_epargne" inputmode="numeric"></div></div>';
+        '<div><label>Caisse au 31 décembre (F)</label><input id="o_caisse" inputmode="numeric" data-montant></div>' +
+        '<div><label>Banque au 31 décembre (F)</label><input id="o_banque" inputmode="numeric" data-montant></div>' +
+        '<div><label>Épargne au 31 décembre (F)</label><input id="o_epargne" inputmode="numeric" data-montant></div></div>';
       if (peutSaisir()) h += '<button class="principal" id="o_ouvrir">Enregistrer les soldes de départ</button>';
     }
     h += '<div id="msgOuv"></div></section>';
@@ -492,7 +511,7 @@
       if (!soutiens.length) h += '<div class="message info">Ajoutez la liste des soutiens dans l\'écran Paramètres.</div>';
       h += "<table><tr><th>Payer</th><th>Bénéficiaire</th><th>Soutien</th><th class=\"n\">Montant (F)</th></tr>" + soutiens.map(function (s, i) {
         var cat = C.categorie(s[1]) ? s[1] : "AUTRES";
-        return '<tr><td><input type="checkbox" class="d_coche" data-i="' + i + '" checked></td><td>' + esc(s[0]) + "</td><td>" + esc(C.categorie(cat).libelle) + '</td><td class="n"><input class="d_mt" data-i="' + i + '" value="' + esc(s[2]) + '" style="width:120px;text-align:right"></td></tr>';
+        return '<tr><td><input type="checkbox" class="d_coche" data-i="' + i + '" checked></td><td>' + esc(s[0]) + "</td><td>" + esc(C.categorie(cat).libelle) + '</td><td class="n"><input class="d_mt" inputmode="numeric" data-montant data-i="' + i + '" value="' + esc(s[2]) + '" style="width:120px;text-align:right"></td></tr>';
       }).join("") + "</table>";
       h += '<button class="principal" id="d_ok">Enregistrer les soutiens cochés</button>';
       f.innerHTML = h;
@@ -516,7 +535,7 @@
       '<div><label>Catégorie</label><select id="d_cat">' + optionsCategories(mode) + "</select></div>" +
       '<div id="d_extra" hidden></div>' +
       '<div><label>Bénéficiaire ou objet</label><input id="d_ben"></div>' +
-      '<div><label>Montant (F)</label><input id="d_mt" inputmode="numeric"></div>' +
+      '<div><label>Montant (F)</label><input id="d_mt" inputmode="numeric" data-montant></div>' +
       '<div><label>Payé par</label><select id="d_moyen"><option value="caisse">Caisse</option><option value="banque">Banque</option></select></div>' +
       '<div><label>N° de pièce justificative</label><input id="d_piece"></div></div><button class="principal" id="d_ok">Enregistrer la dépense</button>';
     // Noms de départements déjà écrits, repris comme suggestions (évite deux orthographes).
@@ -573,7 +592,7 @@
     if (peutSaisir()) {
       h += '<div class="ligne"><div><label>Date</label><input id="m_date" type="date" value="' + aujourdhui() + '"></div>' +
         '<div><label>Mouvement</label><select id="m_nat">' + Object.keys(C.MOUVEMENTS).map(function (k) { return '<option value="' + k + '">' + esc(C.MOUVEMENTS[k].libelle) + "</option>"; }).join("") + "</select></div>" +
-        '<div><label>Montant (F)</label><input id="m_mt" inputmode="numeric"></div><div><label>Note ou n° de bordereau</label><input id="m_note"></div></div>' +
+        '<div><label>Montant (F)</label><input id="m_mt" inputmode="numeric" data-montant></div><div><label>Note ou n° de bordereau</label><input id="m_note"></div></div>' +
         '<button class="principal" id="m_ok">Enregistrer le mouvement</button><div id="msgM"></div>';
     }
     h += '<p class="petit">Contrôle chaque mois : le solde Banque ci-dessus doit être égal au solde du relevé bancaire.</p></section>';
@@ -593,27 +612,39 @@
     if (peutSaisir()) {
       h += '<div class="ligne"><div><label>Salarié</label><select id="s_nom">' + pasteurs.map(function (x, i) { return '<option value="' + i + '">' + esc(x[0]) + (x[2] ? " (" + esc(x[2]) + ")" : "") + "</option>"; }).join("") + '</select></div>' +
         '<div><label>Mois</label><input id="s_mois" type="month" value="' + aujourdhui().slice(0, 7) + '"></div>' +
-        '<div><label>Date du prélèvement</label><input id="s_date" type="date" value="' + aujourdhui() + '"></div>' +
-        '<div><label>Salaire brut (F)</label><input id="s_brut" inputmode="numeric"></div>' +
-        '<div><label>ITS retenu (F, selon le bulletin)</label><input id="s_its" inputmode="numeric" value="0"></div></div><div id="s_calc"></div>' +
+        '<div><label>Date du paiement</label><input id="s_date" type="date" value="' + aujourdhui() + '"></div>' +
+        '<div><label>Payé par</label><select id="s_moyen"><option value="banque">Banque</option><option value="caisse">Caisse</option></select></div>' +
+        '<div><label>Salaire brut (F)</label><input id="s_brut" inputmode="numeric" data-montant></div>' +
+        '<div><label>ITS retenu (F, selon le bulletin)</label><input id="s_its" inputmode="numeric" data-montant value="0"></div></div><div id="s_calc"></div>' +
         '<button class="principal" id="s_ok">Enregistrer le salaire</button><div id="msgS"></div>';
       if (!pasteurs.length) h += '<div class="message info">Ajoutez la liste des salariés de l\'église dans l\'écran Paramètres.</div>';
     }
     contenu.innerHTML = h + "</section>" + sectionDernieres("salaire");
     if (!peutSaisir() || !pasteurs.length) return;
-    function remplir() { document.getElementById("s_brut").value = pasteurs[Number(val("s_nom"))][1] || ""; calc(); }
+    // Mode de paiement retenu pour chaque salarié sur cet appareil (banque par défaut).
+    var CLE_MOYEN = "compta_eglise_moyen_salaire_v1", moyens = {};
+    try { moyens = JSON.parse(localStorage.getItem(CLE_MOYEN) || "{}") || {}; } catch (e) { moyens = {}; }
+    function remplir() {
+      var x = pasteurs[Number(val("s_nom"))];
+      document.getElementById("s_brut").value = x[1] || ""; formaterCase(document.getElementById("s_brut"), false);
+      document.getElementById("s_moyen").value = moyens[x[0]] === "caisse" ? "caisse" : "banque";
+      calc();
+    }
     function calc() {
       var c = C.calculSalaire(num("s_brut"), num("s_its"), p);
-      document.getElementById("s_calc").innerHTML = '<table style="margin-top:12px"><tr><td>Net versé au salarié (banque)</td><td class="n">' + fmt(c.net) + "</td></tr><tr><td>ITS dû aux impôts</td><td class=\"n\">" + fmt(c.its) + "</td></tr><tr><td>Part du salarié due à la CNPS (retraite + CMU)</td><td class=\"n\">" + fmt(c.cnpsSalarie) + "</td></tr><tr><td>Charges de l'église dues à la CNPS</td><td class=\"n\">" + fmt(c.chargesEglise) + '</td></tr><tr class="total"><td>Coût total pour l\'église</td><td class="n">' + fmt(c.brut + c.chargesEglise) + "</td></tr></table>";
+      document.getElementById("s_calc").innerHTML = '<table style="margin-top:12px"><tr><td>Net versé au salarié (' + (val("s_moyen") === "caisse" ? "caisse" : "banque") + ')</td><td class="n">' + fmt(c.net) + "</td></tr><tr><td>ITS dû aux impôts</td><td class=\"n\">" + fmt(c.its) + "</td></tr><tr><td>Part du salarié due à la CNPS (retraite + CMU)</td><td class=\"n\">" + fmt(c.cnpsSalarie) + "</td></tr><tr><td>Charges de l'église dues à la CNPS</td><td class=\"n\">" + fmt(c.chargesEglise) + '</td></tr><tr class="total"><td>Coût total pour l\'église</td><td class="n">' + fmt(c.brut + c.chargesEglise) + "</td></tr></table>";
     }
     document.getElementById("s_nom").onchange = remplir;
     document.getElementById("s_brut").oninput = calc;
     document.getElementById("s_its").oninput = calc;
+    document.getElementById("s_moyen").onchange = calc;
     remplir();
     document.getElementById("s_ok").onclick = function () {
-      var s = { date: val("s_date"), mois: val("s_mois"), pasteur: pasteurs[Number(val("s_nom"))][0], brut: num("s_brut"), its: num("s_its"), taux: p };
+      var s = { date: val("s_date"), mois: val("s_mois"), pasteur: pasteurs[Number(val("s_nom"))][0], brut: num("s_brut"), its: num("s_its"), taux: p, moyen: val("s_moyen") === "caisse" ? "caisse" : "banque" };
       if (!s.brut) { message("msgS", "Indiquez le salaire brut.", "erreur"); return; }
-      var d = { date: s.date, mois: s.mois, pasteur: s.pasteur, brut: s.brut, its: s.its };
+      moyens[s.pasteur] = s.moyen;
+      try { localStorage.setItem(CLE_MOYEN, JSON.stringify(moyens)); } catch (e) {}
+      var d = { date: s.date, mois: s.mois, pasteur: s.pasteur, brut: s.brut, its: s.its, moyen: s.moyen };
       enregistrer("salaire", s.date, d, C.ecrituresSalaire(s), "msgS", vueSalaires);
     };
   }
@@ -627,7 +658,7 @@
         '<div><label>Forme</label><select id="g_forme"><option value="argent">En argent</option><option value="nature">En nature (véhicule, terrain, bâtiment…)</option></select></div>' +
         '<div id="g_moyen_bloc"><label>Reçu en</label><select id="g_moyen"><option value="caisse">Caisse</option><option value="banque">Banque</option></select></div>' +
         '<div id="g_immo_bloc" style="display:none"><label>Bien reçu</label><select id="g_immo">' + P.immobilisations.map(function (i) { return '<option value="' + i.code + '">' + esc(i.libelle) + "</option>"; }).join("") + "</select></div>" +
-        '<div><label>Montant ou valeur (F)</label><input id="g_mt" inputmode="numeric"></div>' +
+        '<div><label>Montant ou valeur (F)</label><input id="g_mt" inputmode="numeric" data-montant></div>' +
         '<div><label>Description du bien</label><input id="g_desc"></div>' +
         '<div><label>Origine des fonds</label><input id="g_orig"></div>' +
         '<div><label>Conditions ou affectation</label><input id="g_cond"></div></div>' +

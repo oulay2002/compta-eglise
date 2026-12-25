@@ -160,12 +160,13 @@
     };
   }
 
-  // s = { id, date, pasteur, brut, its, taux }
+  // s = { id, date, pasteur, brut, its, taux, moyen: "banque" (par défaut) | "caisse" }
   function ecrituresSalaire(s) {
     var c = calculSalaire(s.brut, s.its, s.taux);
     var lib = " – " + (s.pasteur || "") + " (" + (s.mois || s.date.slice(0, 7)) + ")";
     var l = [];
-    l.push(ligne(s.date, "Salaire net payé par la banque" + lib, "6611", "5211", c.net, s.id, { type: "salaire" }));
+    var caisse = s.moyen === "caisse";
+    l.push(ligne(s.date, "Salaire net payé par la " + (caisse ? "caisse" : "banque") + lib, "6611", caisse ? "571" : "5211", c.net, s.id, { type: "salaire" }));
     if (c.its > 0) l.push(ligne(s.date, "ITS retenu, dû aux impôts" + lib, "6611", "447", c.its, s.id, { type: "salaire" }));
     if (c.cnpsSalarie > 0) l.push(ligne(s.date, "Part salariale CNPS et CMU, due" + lib, "6611", "431", c.cnpsSalarie, s.id, { type: "salaire" }));
     if (c.chargesEglise > 0) l.push(ligne(s.date, "Charges sociales de l'église, dues à la CNPS" + lib, "664", "431", c.chargesEglise, s.id, { type: "salaire" }));
