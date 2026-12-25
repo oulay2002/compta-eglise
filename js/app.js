@@ -211,8 +211,11 @@
     var h = '<section class="carte"><h2>Billetage</h2>';
     if (!peutSaisir()) { contenu.innerHTML = h + "<p>Lecture seule : la saisie est faite par la personne désignée.</p>" + listeBilletages() + "</section>"; return; }
     h += '<div class="ligne"><div><label>Date</label><input id="b_date" type="date" value="' + aujourdhui() + '"></div>' +
-      '<div><label>Culte</label><select id="b_type"><option value="dimanche">Dimanche (dîmes et offrandes, quote-part)</option><option value="soir">Culte en semaine (offrandes, sans quote-part)</option></select></div>' +
-      '<div><label>Compté par (noms des compteurs présents)</label><input id="b_par" placeholder="Ex. : Kouassi, Yao, Aya"></div></div>';
+      '<div><label>Culte</label><select id="b_type"><option value="dimanche">Dimanche (dîmes et offrandes, quote-part)</option><option value="soir">Culte en semaine (offrandes, sans quote-part)</option></select></div></div>';
+    h += '<div class="personnes"><h3>Qui a compté ? (un nom par ligne)</h3><div id="b_compteurs">' +
+      [1, 2, 3].map(function (i) { return champCompteur(i); }).join("") + '</div>' +
+      '<button class="secondaire" id="b_plus" type="button">+ Ajouter un compteur</button>' +
+      '<h3>Saisi par (personne qui enregistre la fiche)</h3><input id="b_saisi" autocomplete="off" placeholder="Votre nom" value="' + esc(dernierSaisi()) + '"></div>';
     h += grilleBilletage("bg", null, false);
     h += '<div class="chiffres" style="margin-top:12px">' + '<div class="chiffre"><div class="lib">Total compté</div><div class="val" id="b_tot">0 F</div></div>' +
       '<div class="chiffre"><div class="lib">Quote-part (' + Math.round(p.quotePartTaux * 100) + ' %)</div><div class="val" id="b_qp">0 F</div></div></div>';
@@ -225,21 +228,37 @@
       document.getElementById("b_qp").textContent = soir ? "Aucune" : fmt(C.quotePart(t.total, p.quotePartTaux, p.quotePartArrondi));
     }
     brancherGrille("bg", majTotaux);
+    document.getElementById("b_plus").onclick = function () {
+      var z = document.getElementById("b_compteurs"), n = z.querySelectorAll("input").length + 1;
+      z.insertAdjacentHTML("beforeend", champCompteur(n)); z.lastChild.focus();
+    };
     document.getElementById("b_type").onchange = function () { majTotaux(C.totalBilletage(lireGrille("bg"))); };
     document.getElementById("b_ok").onclick = function () {
       var detail = lireGrille("bg");
       var t = C.totalBilletage(detail);
       if (!t.total) { message("msgB", "Le billetage est vide.", "erreur"); return; }
-      if (!val("b_par").trim()) { message("msgB", "Indiquez qui a compté.", "erreur"); return; }
+      var compteurs = [].map.call(document.querySelectorAll("#b_compteurs input"), function (e) { return e.value.trim(); }).filter(function (n) { return n; });
+      var saisiPar = val("b_saisi").trim();
+      if (!compteurs.length) { message("msgB", "Indiquez au moins une personne qui a compté (une par ligne).", "erreur"); return; }
+      if (!saisiPar) { message("msgB", "Indiquez qui enregistre la fiche (Saisi par).", "erreur"); return; }
+      try { localStorage.setItem("compta_eglise_saisi_par_v1", saisiPar); } catch (e) {}
       var type = val("b_type");
       if (type === "soir") {
         var fusion = Object.assign({}, detail.offrande);
         Object.keys(detail.dime).forEach(function (k) { fusion[k] = (fusion[k] || 0) + detail.dime[k]; });
         detail = { offrande: fusion, dime: {} };
       }
-      var b = { id: C.nouvelId("B"), date: val("b_date"), type: type, detail: detail, comptePar: val("b_par"), taux: p.quotePartTaux, arrondi: p.quotePartArrondi };
+      var b = { id: C.nouvelId("B"), date: val("b_date"), type: type, detail: detail, comptePar: compteurs.join(", "), compteurs: compteurs, saisiPar: saisiPar, taux: p.quotePartTaux, arrondi: p.quotePartArrondi };
       enregistrer("billetage", b.date, b, C.ecrituresBilletage(b), "msgB", vueBilletage);
     };
+  }
+
+  function champCompteur(i) { return '<input class="b_compteur" autocomplete="off" placeholder="Compteur ' + i + '">'; }
+  function dernierSaisi() { try { return localStorage.getItem("compta_eglise_saisi_par_v1") || ""; } catch (e) { return ""; } }
+  // Compteurs d'un billetage : la liste (nouvelle fiche) ou le texte à virgules (anciennes fiches).
+  function compteursDe(b) {
+    var l = b.compteurs && b.compteurs.length ? b.compteurs : String(b.comptePar || "").split(/[,;]/);
+    return l.map(function (n) { return String(n).trim(); }).filter(function (n) { return n; });
   }
 
   function listeBilletages() {
@@ -247,7 +266,7 @@
     if (!l.length) return '<p class="petit">Aucun billetage pour le moment.</p>';
     return "<table><tr><th>Date</th><th>Culte</th><th class=\"n\">Dîmes</th><th class=\"n\">Offrandes</th><th>Compté par</th></tr>" + l.map(function (o) {
       var t = C.totalBilletage(o.donnees.detail);
-      return '<tr class="' + (annulee(o.id) ? "annulee" : "") + '"><td>' + dateFr(o.date) + "</td><td>" + (o.donnees.type === "soir" ? "Semaine" : "Dimanche") + '</td><td class="n">' + fmt(t.dime) + '</td><td class="n">' + fmt(t.offrande) + "</td><td>" + esc(o.donnees.comptePar) + "</td></tr>";
+      return '<tr class="' + (annulee(o.id) ? "annulee" : "") + '"><td>' + dateFr(o.date) + "</td><td>" + (o.donnees.type === "soir" ? "Semaine" : "Dimanche") + '</td><td class="n">' + fmt(t.dime) + '</td><td class="n">' + fmt(t.offrande) + "</td><td>" + esc(compteursDe(o.donnees).join(", ")) + (o.donnees.saisiPar ? '<br><span class="petit">saisi par ' + esc(o.donnees.saisiPar) + "</span>" : "") + "</td></tr>";
     }).join("") + "</table>";
   }
 
@@ -289,7 +308,7 @@
 
   function procesVerbal(op) {
     var p = parametres(), b = op.donnees, t = C.totalBilletage(b.detail);
-    var h = "<h2>Procès-verbal de billetage – " + esc(p.nomEglise) + "</h2><p>Culte du " + dateFr(op.date) + (b.type === "soir" ? " (culte en semaine)" : " (dimanche)") + ". Compté par : " + esc(b.comptePar) + ".</p>";
+    var h = "<h2>Procès-verbal de billetage – " + esc(p.nomEglise) + "</h2><p>Culte du " + dateFr(op.date) + (b.type === "soir" ? " (culte en semaine)" : " (dimanche)") + ". Compté par : " + esc(compteursDe(b).join(", ")) + "." + (b.saisiPar ? " Saisi par : " + esc(b.saisiPar) + "." : "") + "</p>";
     h += '<table><tr><th>Coupure</th><th class="n">Offrande (nb)</th><th class="n">Offrande (F)</th><th class="n">Dîme (nb)</th><th class="n">Dîme (F)</th></tr>';
     P.coupures.billets.map(function (v) { return "b" + v; }).concat(P.coupures.pieces.map(function (v) { return "p" + v; })).forEach(function (cle) {
       var v = Number(cle.slice(1)), no = (b.detail.offrande || {})[cle] || 0, nd = (b.detail.dime || {})[cle] || 0;
@@ -304,7 +323,7 @@
     h += "<h3>Résultat du jour</h3><table><tr><td>Total compté</td><td class=\"n\">" + fmt(t.total) + "</td></tr><tr><td>Dépenses du jour</td><td class=\"n\">" + fmt(totD) + '</td></tr><tr class="total"><td>Reste du jour</td><td class="n">' + fmt(t.total - totD) + "</td></tr>";
     h += "<tr><td>Solde de caisse après ce culte</td><td class=\"n\">" + fmt(C.soldes(S.etat.ecritures, op.date)["571"]) + "</td></tr></table>";
     h += "<p>Nous, soussignés, reconnaissons l'exactitude du billetage et des dépenses ci-dessus.</p><div class=\"signatures\">" +
-      String(b.comptePar || "").split(/[,;]/).filter(function (n) { return n.trim(); }).concat(["Gestionnaire financier"]).map(function (n) { return "<div>" + esc(n.trim()) + "<br>Signature :</div>"; }).join("") + "</div>";
+      compteursDe(b).concat(["Gestionnaire financier"]).map(function (n) { return "<div>" + esc(n.trim()) + "<br>Signature :</div>"; }).join("") + "</div>";
     return h;
   }
 
