@@ -557,23 +557,31 @@
   }
 
   // ---------- Journal ----------
+  var MOIS_FR = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+  function moisEnLettres(m) { var a = String(m || "").split("-"); var i = Number(a[1]) - 1; return MOIS_FR[i] ? MOIS_FR[i] + " " + a[0] : esc(m); }
   function vueJournal() {
     var mois = aujourdhui().slice(0, 7);
-    var h = '<section class="carte"><h2>Journal</h2><div class="ligne"><div><label>Mois</label><input id="j_mois" type="month" value="' + mois + '"></div></div><div id="j_liste"></div><div id="msgJ"></div></section>';
+    var h = '<section class="carte"><h2 class="ecran-seul">Journal</h2><div class="ligne ecran-seul"><div><label>Mois</label><input id="j_mois" type="month" value="' + mois + '"></div></div><div id="j_tete" class="imprime-seul"></div><div id="j_liste"></div><div id="msgJ" class="ecran-seul"></div></section>';
     contenu.innerHTML = h;
     function lister() {
       var m = val("j_mois");
       var l = S.etat.ecritures.filter(function (e) { return e.date.slice(0, 7) === m; });
       var vus = {};
-      var t = '<table><tr><th>Date</th><th>Libellé</th><th>Débit</th><th>Crédit</th><th class="n">Montant</th><th></th></tr>';
+      var lg = S.logo(), p = parametres(), nbAnn = 0;
+      var t = '<table class="journal"><thead><tr><th>Date</th><th>Libellé</th><th>Débit</th><th>Crédit</th><th class="n">Montant</th><th class="ecran-seul"></th></tr></thead><tbody>';
       l.forEach(function (e) {
         var bouton = "";
         if (peutSaisir() && e.type !== "annulation" && !annulee(e.ref) && !vus[e.ref]) { bouton = '<button class="danger" data-ref="' + esc(e.ref) + '">Annuler l\'opération</button>'; vus[e.ref] = true; }
-        t += '<tr class="' + (annulee(e.ref) && e.type !== "annulation" ? "annulee" : "") + '"><td>' + dateFr(e.date) + "</td><td>" + esc(e.libelle) + '</td><td title="' + esc(C.libelleCompte(e.debit)) + '">' + esc(e.debit) + '</td><td title="' + esc(C.libelleCompte(e.credit)) + '">' + esc(e.credit) + '</td><td class="n">' + fmt(e.montant) + "</td><td>" + bouton + "</td></tr>";
+        var ann = annulee(e.ref) && e.type !== "annulation";
+        if (ann) nbAnn++;
+        t += '<tr class="' + (ann ? "annulee" : "") + '"><td>' + dateFr(e.date) + "</td><td>" + esc(e.libelle) + (ann ? '<span class="imprime-seul"> (annulée)</span>' : "") + '</td><td title="' + esc(C.libelleCompte(e.debit)) + '">' + esc(e.debit) + '</td><td title="' + esc(C.libelleCompte(e.credit)) + '">' + esc(e.credit) + '</td><td class="n">' + fmt(e.montant) + '</td><td class="ecran-seul">' + bouton + "</td></tr>";
       });
-      t += "</table>";
+      t += "</tbody></table>";
+      document.getElementById("j_tete").innerHTML = (lg ? '<img class="pv-logo" alt="Logo de l\'église" src="' + lg + '">' : "") +
+        "<h2>Journal – " + esc(p.nomEglise) + "</h2><p>Mois de " + moisEnLettres(m) + " · " + l.length + " écriture" + (l.length > 1 ? "s" : "") + " · imprimé le " + dateFr(aujourdhui()) + "</p>" +
+        (nbAnn ? '<p class="petit">Les lignes marquées « (annulée) » ont été annulées ; leur contre-passation figure dans le journal à la date de l\'annulation.</p>' : "");
       if (!l.length) t = '<p class="petit">Aucune écriture ce mois-ci.</p>';
-      document.getElementById("j_liste").innerHTML = t + '<button class="secondaire" id="j_csv">Exporter le journal (CSV pour Excel)</button> <button class="secondaire" id="j_sauv">Télécharger une sauvegarde complète</button>';
+      document.getElementById("j_liste").innerHTML = t + '<div class="ecran-seul"><button class="secondaire" id="j_print">Imprimer le journal</button> <button class="secondaire" id="j_csv">Exporter le journal (CSV pour Excel)</button> <button class="secondaire" id="j_sauv">Télécharger une sauvegarde complète</button></div>';
       Array.prototype.forEach.call(document.querySelectorAll("#j_liste button.danger"), function (b) {
         b.onclick = function () {
           var motif = prompt("Motif de l'annulation (obligatoire) :");
@@ -584,6 +592,7 @@
           S.enregistrer(op, ecr).then(function () { bandeau(); lister(); message("msgJ", "Opération annulée par contre-passation.", "ok"); }).catch(function (err) { message("msgJ", err.message, "erreur"); });
         };
       });
+      document.getElementById("j_print").onclick = function () { window.print(); };
       document.getElementById("j_csv").onclick = function () { telecharger("journal-" + m + ".csv", csvJournal(l), "text/csv"); };
       document.getElementById("j_sauv").onclick = function () { telecharger("sauvegarde-comptabilite-" + aujourdhui() + ".json", S.exporterSauvegarde(), "application/json"); };
     }

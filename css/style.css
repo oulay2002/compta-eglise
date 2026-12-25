@@ -13,6 +13,7 @@ body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; ma
 .bouton-fichier input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .pv-logo { display: block; height: 60px; width: auto; max-width: 160px; object-fit: contain; margin: 0 auto 6px; }
 tr.cumul td { background: #eef3fa; }
+.imprime-seul { display: none; }
 .bandeau { font-size: .85rem; opacity: .9; margin-bottom: 8px; }
 .bandeau .alerte { background: #f5c542; color: #3a2a00; padding: 2px 6px; border-radius: 4px; display: inline-block; margin: 2px 0; }
 .menu { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 8px; }
@@ -90,6 +91,13 @@ table.billetage input { width: 90px; text-align: right; }
   main { padding: 0; max-width: none; }
   section.carte { box-shadow: none; padding: 0; }
   .ecran-seul { display: none !important; }
+  .imprime-seul { display: block; }
+  span.imprime-seul { display: inline; }
+  table.journal { font-size: 9.5pt; display: table !important; width: 100%; }
+  table.journal thead { display: table-header-group; }
+  table.journal tr { break-inside: avoid; page-break-inside: avoid; }
+  table.journal th, table.journal td { padding: 3px 6px; }
+  .annulee { color: #555; }
   .pv { display: block; }
   .pv th, .pv td { padding: 3px 6px; }
   .pv h3 { margin: 10px 0 4px; }
