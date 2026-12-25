@@ -46,6 +46,11 @@ table.billetage input { width: 90px; text-align: right; }
 
 @media (max-width: 640px) {
   body { font-size: 15px; }
+  /* Menu en grille : toutes les commandes visibles et lisibles, sans défilement de côté */
+  .entete { position: static; padding-bottom: 8px; }
+  .menu { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; overflow: visible; padding-bottom: 4px; }
+  .menu button { background: #fff; color: #1f3a5f; border: 2px solid #fff; border-radius: 8px; padding: 10px 4px; font-size: 1rem; font-weight: 600; white-space: normal; line-height: 1.2; min-height: 48px; }
+  .menu button.actif { background: #f5c542; border-color: #f5c542; color: #1f2a37; }
   .entete h1 { font-size: 1rem; }
   main { padding: 10px; }
   section.carte { padding: 12px; border-radius: 8px; }
@@ -59,6 +64,10 @@ table.billetage input { width: 90px; text-align: right; }
   button.principal, button.secondaire { width: 100%; }
   input, select, textarea { font-size: 16px; } /* évite le zoom automatique sur téléphone */
   .signatures { grid-template-columns: 1fr 1fr; }
+}
+
+@media (max-width: 360px) {
+  .menu { grid-template-columns: repeat(2, 1fr); }
 }
 
 @media print {
