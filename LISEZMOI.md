@@ -130,7 +130,8 @@ propose de les effacer.
 
 ## 4. Utilisation
 
-1. **Ouverture** : nom, exercice 2027, taux de quote-part (12 %), arrondi, liste des soutiens de fin de mois, liste des pasteurs salariés, taux CNPS ; puis soldes de caisse, banque et épargne au 31 décembre 2026.
+1. **Paramètres** : nom de l'église, exercice 2027, taux de quote-part (12 %), arrondi, liste des soutiens de fin de mois, liste des pasteurs salariés, taux CNPS.
+   Puis **Ouverture** : soldes de caisse, banque et épargne au 31 décembre 2026.
 2. **Billetage** chaque dimanche après le comptage collectif ; les offrandes des cultes en semaine se saisissent avec le type « Culte en semaine », sans quote-part.
 3. **Contrôle et PV** : recomptage coupure par coupure, écart affiché, puis impression du procès-verbal à signer (choisir « Enregistrer en PDF » dans la fenêtre d'impression pour un PDF).
 4. **Dépenses** : du dimanche, de fonctionnement, ou soutiens de fin de mois (liste cochée).
@@ -146,7 +147,7 @@ en plus de l'historique des versions de Google Sheets.
 ## Points à faire vérifier par le comptable
 
 - Les numéros marqués `a_confirmer` dans `js/plan-comptes.js`.
-- La règle d'arrondi de la quote-part : en 2026, 33 des 55 dimanches vérifiés correspondent à « 12 % arrondi à la centaine supérieure » ; les autres ont été arrondis à la main. Le paramètre se change dans l'écran Ouverture.
+- La règle d'arrondi de la quote-part : en 2026, 33 des 55 dimanches vérifiés correspondent à « 12 % arrondi à la centaine supérieure » ; les autres ont été arrondis à la main. Le paramètre se change dans l'écran Paramètres.
 - Les taux CNPS (taux 2025 repris du CLEISS) et la présentation des états financiers SYCEBNL.
 - Les salaires des pasteurs ne sont pas déclarés à la CNPS ni aux impôts : l'appli suit les montants dus mais ne déclare rien.
 

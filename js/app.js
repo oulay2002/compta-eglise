@@ -20,7 +20,7 @@
     var d = P.defauts, r = {};
     Object.keys(d).forEach(function (k) { r[k] = d[k]; });
     var auj = new Date(); r.nomEglise = S.connexion().nom || window.CONFIG.nomEglise || "Église"; r.annee = auj.getFullYear() + (auj.getMonth() >= 9 ? 1 : 0); r.soutiens = ""; r.pasteurs = "";
-    // Le nom enregistré à l'Ouverture (dans le classeur, le même pour tous les appareils)
+    // Le nom enregistré dans Paramètres (dans le classeur, le même pour tous les appareils)
     // passe avant celui de l'écran Accès ; un nom vide ne remplace rien.
     if (p) Object.keys(p).forEach(function (k) { if (!(k === "nomEglise" && !String(p[k] || "").trim())) r[k] = p[k]; });
     return r;
@@ -51,7 +51,7 @@
   var ECRANS = [
     ["accueil", "Accueil"], ["billetage", "Billetage"], ["controle", "Contrôle et PV"], ["depenses", "Dépenses"],
     ["banque", "Caisse et banque"], ["salaires", "Salaires"], ["dons", "Dons et legs"], ["journal", "Journal"],
-    ["etats", "États annuels"], ["ouverture", "Ouverture"], ["reglages", "Accès"]
+    ["etats", "États annuels"], ["ouverture", "Ouverture"], ["parametres", "Paramètres"], ["reglages", "Accès"]
   ];
 
   function menu() {
@@ -94,7 +94,7 @@
       chiffre("Caisse", s["571"]) + chiffre("Banque", s["5211"]) + chiffre("Épargne", s["521E"]) +
       chiffre("Dû à la CNPS", -(s["431"] || 0)) + chiffre("ITS dû aux impôts", -(s["447"] || 0)) + "</div></section>";
     h += '<section class="carte"><h2>Mois en cours (' + mois + ")</h2>" + tableRecap([[mois, r]]) + "</section>";
-    if (!operations("ouverture").length) h += '<section class="carte"><div class="message info">Commencez par l\'écran « Ouverture » : soldes de caisse et de banque au 31 décembre, taux de la quote-part, liste des soutiens et des pasteurs.</div></section>';
+    if (!operations("ouverture").length) h += '<section class="carte"><div class="message info">Pour commencer : écran « Paramètres » (taux de la quote-part, soutiens, pasteurs), puis écran « Ouverture » (soldes de caisse, de banque et d\'épargne au 31 décembre).</div></section>';
     if (S.modeEssai()) h += '<section class="carte"><div class="message info">Mode essai. Pour brancher le classeur Google de votre église, ouvrez l\'écran « Accès ».</div></section>';
     if (!S.modeEssai()) h += '<section class="carte"><button class="secondaire" id="synchro">Envoyer les saisies en attente et relire le classeur</button><div id="msgSynchro"></div></section>';
     contenu.innerHTML = h;
@@ -115,11 +115,10 @@
     return h + "</table>";
   }
 
-  // ---------- Ouverture ----------
-  function vueOuverture() {
+  // ---------- Paramètres (nom, exercice, quote-part, soutiens, pasteurs, CNPS) ----------
+  function vueParametres() {
     var p = parametres();
-    var ouv = operations("ouverture");
-    var h = '<section class="carte"><h2>Ouverture de l\'exercice et paramètres</h2>';
+    var h = '<section class="carte"><h2>Paramètres</h2>';
     h += '<div class="ligne"><div><label>Nom de l\'église</label><input id="o_nom" value="' + esc(p.nomEglise) + '"></div>' +
       '<div><label>Exercice</label><input id="o_annee" type="number" value="' + esc(p.annee) + '"></div></div>';
     h += '<h3>Quote-part</h3><div class="ligne"><div><label>Taux (%)</label><input id="o_taux" type="number" step="0.01" value="' + (p.quotePartTaux * 100) + '"></div>' +
@@ -132,8 +131,25 @@
       champTaux("o_at", "Accidents du travail (%)", p.cnpsAccidentTravail) + "</div>";
     if (peutSaisir()) h += '<button class="principal" id="o_param">Enregistrer les paramètres</button>';
     h += '<div id="msgParam"></div></section>';
+    contenu.innerHTML = h;
+    var bp = document.getElementById("o_param");
+    if (bp) bp.onclick = function () {
+      var d = {
+        nomEglise: val("o_nom"), annee: num("o_annee"), quotePartTaux: Number(val("o_taux")) / 100, quotePartArrondi: num("o_arr"),
+        soutiens: val("o_soutiens"), pasteurs: val("o_pasteurs"),
+        cnpsRetraiteSalarie: Number(val("o_rs")) / 100, cnpsRetraiteEmployeur: Number(val("o_re")) / 100,
+        cnpsPrestationsFamiliales: Number(val("o_pf")) / 100, cnpsMaternite: Number(val("o_mat")) / 100, cnpsAccidentTravail: Number(val("o_at")) / 100
+      };
+      enregistrer("parametres", aujourdhui(), d, [], "msgParam", bandeau);
+    };
+  }
 
-    h += '<section class="carte"><h2>Soldes de départ</h2>';
+  // ---------- Ouverture (soldes de départ) ----------
+  function vueOuverture() {
+    var p = parametres();
+    var ouv = operations("ouverture");
+    var h = '<section class="carte"><h2>Ouverture de l\'exercice ' + esc(p.annee) + ' : soldes de départ</h2>';
+    h += '<p class="petit">Le taux de la quote-part, les soutiens, les pasteurs et le nom de l\'église se règlent dans l\'écran « Paramètres ».</p>';
     if (ouv.length && !ouv.every(function (o) { return annulee(o.id); })) {
       var d = ouv[ouv.length - 1].donnees;
       h += '<p>Ouverture enregistrée le ' + dateFr(ouv[ouv.length - 1].date) + " : caisse " + fmt(d.caisse) + ", banque " + fmt(d.banque) + ", épargne " + fmt(d.epargne) + ". Pour la corriger, annulez-la dans le Journal puis saisissez-la de nouveau.</p>";
@@ -146,17 +162,6 @@
     }
     h += '<div id="msgOuv"></div></section>';
     contenu.innerHTML = h;
-
-    var bp = document.getElementById("o_param");
-    if (bp) bp.onclick = function () {
-      var d = {
-        nomEglise: val("o_nom"), annee: num("o_annee"), quotePartTaux: Number(val("o_taux")) / 100, quotePartArrondi: num("o_arr"),
-        soutiens: val("o_soutiens"), pasteurs: val("o_pasteurs"),
-        cnpsRetraiteSalarie: Number(val("o_rs")) / 100, cnpsRetraiteEmployeur: Number(val("o_re")) / 100,
-        cnpsPrestationsFamiliales: Number(val("o_pf")) / 100, cnpsMaternite: Number(val("o_mat")) / 100, cnpsAccidentTravail: Number(val("o_at")) / 100
-      };
-      enregistrer("parametres", aujourdhui(), d, [], "msgParam", bandeau);
-    };
     var bo = document.getElementById("o_ouvrir");
     if (bo) bo.onclick = function () {
       var date = val("o_date");
@@ -322,7 +327,7 @@
     if (mode === "fin_de_mois") {
       var soutiens = lignesListe(parametres().soutiens);
       var h = '<div class="ligne"><div><label>Date du paiement</label><input id="d_date" type="date" value="' + aujourdhui() + '"></div><div><label>Payé par</label><select id="d_moyen"><option value="caisse">Caisse</option><option value="banque">Banque</option></select></div></div>';
-      if (!soutiens.length) h += '<div class="message info">Ajoutez la liste des soutiens dans l\'écran Ouverture.</div>';
+      if (!soutiens.length) h += '<div class="message info">Ajoutez la liste des soutiens dans l\'écran Paramètres.</div>';
       h += "<table><tr><th>Payer</th><th>Bénéficiaire</th><th>Soutien</th><th class=\"n\">Montant (F)</th></tr>" + soutiens.map(function (s, i) {
         var cat = C.categorie(s[1]) ? s[1] : "AUTRES";
         return '<tr><td><input type="checkbox" class="d_coche" data-i="' + i + '" checked></td><td>' + esc(s[0]) + "</td><td>" + esc(C.categorie(cat).libelle) + '</td><td class="n"><input class="d_mt" data-i="' + i + '" value="' + esc(s[2]) + '" style="width:120px;text-align:right"></td></tr>';
@@ -401,7 +406,7 @@
         '<div><label>Salaire brut (F)</label><input id="s_brut" inputmode="numeric"></div>' +
         '<div><label>ITS retenu (F, selon le bulletin)</label><input id="s_its" inputmode="numeric" value="0"></div></div><div id="s_calc"></div>' +
         '<button class="principal" id="s_ok">Enregistrer le salaire</button><div id="msgS"></div>';
-      if (!pasteurs.length) h += '<div class="message info">Ajoutez la liste des pasteurs salariés dans l\'écran Ouverture.</div>';
+      if (!pasteurs.length) h += '<div class="message info">Ajoutez la liste des pasteurs salariés dans l\'écran Paramètres.</div>';
     }
     contenu.innerHTML = h + "</section>" + sectionDernieres("salaire");
     if (!peutSaisir() || !pasteurs.length) return;
@@ -577,7 +582,7 @@
     };
   }
 
-  var VUES = { accueil: vueAccueil, ouverture: vueOuverture, billetage: vueBilletage, controle: vueControle, depenses: vueDepenses, banque: vueBanque, salaires: vueSalaires, dons: vueDons, journal: vueJournal, etats: vueEtats, reglages: vueReglages };
+  var VUES = { accueil: vueAccueil, ouverture: vueOuverture, parametres: vueParametres, billetage: vueBilletage, controle: vueControle, depenses: vueDepenses, banque: vueBanque, salaires: vueSalaires, dons: vueDons, journal: vueJournal, etats: vueEtats, reglages: vueReglages };
 
   // Installation (PWA) et mises à jour
   function brancherServiceWorker() {
