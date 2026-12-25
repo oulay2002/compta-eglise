@@ -178,6 +178,28 @@
     };
     if (r) r.onclick = function () { S.enregistrerLogo(""); vueParametres(); afficherLogo(); message("msgLogo", "Logo retiré de cet appareil.", "ok"); };
   }
+  function blocApparence() {
+    var A = window.APPARENCE;
+    if (!A) return "";
+    var a = A.lire();
+    return '<h3>Apparence</h3><p class="petit">Thème et couleur de l\'appli sur cet appareil. Les documents imprimés restent en noir sur blanc.</p>' +
+      '<div class="ligne"><div><label>Thème</label><select id="o_theme">' + A.THEMES.map(function (t) { return '<option value="' + t[0] + '"' + (t[0] === a.theme ? " selected" : "") + ">" + esc(t[1]) + "</option>"; }).join("") + "</select></div></div>" +
+      '<label>Couleur principale</label><div class="couleurs" role="radiogroup" aria-label="Couleur principale">' +
+      A.COULEURS.map(function (c) {
+        return '<button type="button" class="pastille' + (c.code === a.couleur ? " choisie" : "") + '" role="radio" aria-checked="' + (c.code === a.couleur) + '" data-couleur="' + c.code + '"><span class="rond" style="background:' + c.primaire + '"></span>' + esc(c.nom) + "</button>";
+      }).join("") + "</div>";
+  }
+  function brancherApparence() {
+    var A = window.APPARENCE, t = document.getElementById("o_theme");
+    if (!A || !t) return;
+    t.onchange = function () { var a = A.lire(); a.theme = t.value; A.enregistrer(a); };
+    Array.prototype.forEach.call(document.querySelectorAll(".pastille"), function (b) {
+      b.onclick = function () {
+        var a = A.lire(); a.couleur = b.getAttribute("data-couleur"); A.enregistrer(a);
+        Array.prototype.forEach.call(document.querySelectorAll(".pastille"), function (x) { var ok = x === b; x.classList.toggle("choisie", ok); x.setAttribute("aria-checked", ok); });
+      };
+    });
+  }
   function vueParametres() {
     var p = parametres();
     var h = '<section class="carte"><h2>Paramètres</h2>';
@@ -196,8 +218,10 @@
     if (peutSaisir()) h += '<button class="principal" id="o_param">Enregistrer les paramètres</button>';
     h += '<div id="msgParam"></div></section>';
     h += '<section class="carte">' + blocLogo() + "</section>";
+    if (window.APPARENCE) h += '<section class="carte">' + blocApparence() + "</section>";
     contenu.innerHTML = h;
     brancherLogo();
+    brancherApparence();
     var typesSoutien = [["EPOUSES", "Épouse de pasteur"], ["ETUD", "Étudiant pasteur"]];
     function ligneSoutien(x) {
       var t = (x[1] || "EPOUSES").toUpperCase(), types = typesSoutien.slice();

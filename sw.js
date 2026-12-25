@@ -4,13 +4,14 @@
  * version publiée ; la copie en cache ne sert que sans connexion.
  * À chaque publication, augmenter VERSION pour vider l'ancien cache.
  */
-var VERSION = "2027.01.9";
+var VERSION = "2027.01.10";
 var CACHE = "compta-eglise-" + VERSION;
 var FICHIERS = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
   "./css/style.css",
+  "./js/apparence.js",
   "./js/config.js",
   "./js/plan-comptes.js",
   "./js/compta.js",
