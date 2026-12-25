@@ -130,7 +130,7 @@ propose de les effacer.
 
 ## 4. Utilisation
 
-1. **Paramètres** : nom de l'église, exercice 2027, taux de quote-part (12 %), arrondi, liste des soutiens de fin de mois, liste des pasteurs salariés, taux CNPS.
+1. **Paramètres** : nom de l'église, exercice 2027, taux de quote-part (12 %), arrondi, liste des soutiens de fin de mois, liste des pasteurs salariés, taux CNPS. En bas du même écran, **Logo de l'église** : choisissez une image ; elle s'affiche en haut de l'appli et sur le procès-verbal. Le logo reste sur l'appareil (ni classeur, ni dépôt) : à choisir sur chaque téléphone ou ordinateur.
    Puis **Ouverture** : soldes de caisse, banque et épargne au 31 décembre 2026.
 2. **Billetage** chaque dimanche après le comptage collectif ; les offrandes des cultes en semaine se saisissent avec le type « Culte en semaine », sans quote-part.
 3. **Contrôle et PV** : recomptage coupure par coupure, écart affiché, puis impression du procès-verbal à signer (choisir « Enregistrer en PDF » dans la fenêtre d'impression pour un PDF).

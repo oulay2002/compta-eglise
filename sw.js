@@ -4,7 +4,7 @@
  * version publiée ; la copie en cache ne sert que sans connexion.
  * À chaque publication, augmenter VERSION pour vider l'ancien cache.
  */
-var VERSION = "2027.01.4";
+var VERSION = "2027.01.5";
 var CACHE = "compta-eglise-" + VERSION;
 var FICHIERS = [
   "./",

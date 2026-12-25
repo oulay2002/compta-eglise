@@ -73,7 +73,7 @@
     if (S.etat.erreur) t.push('<span class="alerte">' + esc(S.etat.erreur) + "</span>");
     document.getElementById("bandeau").innerHTML = t.join(" ");
     var titre = window.CONFIG.nomAppli || "Comptabilité Église";
-    document.getElementById("titre").textContent = titre; document.title = titre;
+    document.getElementById("titre").textContent = titre; document.title = titre; afficherLogo();
   }
 
   function aller(ecran) {
@@ -93,7 +93,11 @@
     var h = '<section class="carte"><h2>' + titreSoldes + '</h2><div class="chiffres">' +
       chiffre("Caisse", s["571"]) + chiffre("Banque", s["5211"]) + chiffre("Épargne", s["521E"]) +
       chiffre("Dû à la CNPS", -(s["431"] || 0)) + chiffre("ITS dû aux impôts", -(s["447"] || 0)) + "</div></section>";
-    h += '<section class="carte"><h2>Mois en cours (' + mois + ")</h2>" + tableRecap([[mois, r]]) + "</section>";
+    var an = mois.slice(0, 4), cumul = cumulAnnee(S.etat.ecritures, an), p0 = parametres();
+    h += '<section class="carte"><h2>Mois en cours (' + mois + ") et cumul de l'année " + an + "</h2>" +
+      tableRecap([[mois, r], ["Cumul de l'année " + an, cumul]], { sansTotal: true, cumul: true }) +
+      '<p class="petit">Le cumul additionne les douze mois de ' + an + " : c'est la ligne Total de l'écran « États annuels » pour " + an + "." +
+      (Number(an) < Number(p0.annee) ? " L'exercice " + esc(p0.annee) + " n'a pas encore commencé : ce cumul porte sur " + an + "." : "") + "</p></section>";
     if (!operations("ouverture").length) h += '<section class="carte"><div class="message info">Pour commencer : écran « Paramètres » (taux de la quote-part, soutiens, pasteurs), puis écran « Ouverture » (soldes de caisse, de banque et d\'épargne au 31 décembre).</div></section>';
     if (S.modeEssai()) h += '<section class="carte"><div class="message info">Mode essai. Pour brancher le classeur Google de votre église, ouvrez l\'écran « Accès ».</div></section>';
     if (!S.modeEssai()) h += '<section class="carte"><button class="secondaire" id="synchro">Envoyer les saisies en attente et relire le classeur</button><div id="msgSynchro"></div></section>';
@@ -103,19 +107,77 @@
   }
   function chiffre(lib, v) { return '<div class="chiffre"><div class="lib">' + esc(lib) + '</div><div class="val">' + fmt(v || 0) + "</div></div>"; }
 
-  function tableRecap(lignes) {
+  var CLES_RECAP = ["dimes", "offrandesDimanche", "offrandesSemaine", "dons", "quotePart", "depensesDimanche", "depensesAutres", "salaires", "net"];
+  // Les douze mois d'une année, comme l'écran « États annuels ».
+  function moisDeLAnnee(E, an) {
+    var l = [];
+    for (var m = 1; m <= 12; m++) { var k = an + "-" + (m < 10 ? "0" : "") + m; l.push([k, C.recapMensuel(E, k)]); }
+    return l;
+  }
+  // Même somme que la ligne Total de « États annuels ».
+  function cumulAnnee(E, an) {
+    var t = {};
+    CLES_RECAP.forEach(function (k) { t[k] = 0; });
+    moisDeLAnnee(E, an).forEach(function (l) { CLES_RECAP.forEach(function (k) { t[k] += l[1][k]; }); });
+    return t;
+  }
+  function tableRecap(lignes, options) {
+    options = options || {};
     var h = '<table><tr><th>Mois</th><th class="n">Dîmes</th><th class="n">Offrandes dim.</th><th class="n">Offrandes semaine</th><th class="n">Dons</th><th class="n">Quote-part</th><th class="n">Dépenses dim.</th><th class="n">Autres dépenses</th><th class="n">Salaires</th><th class="n">Net</th></tr>';
     var t = { dimes: 0, offrandesDimanche: 0, offrandesSemaine: 0, dons: 0, quotePart: 0, depensesDimanche: 0, depensesAutres: 0, salaires: 0, net: 0 };
-    lignes.forEach(function (l) {
+    lignes.forEach(function (l, i) {
       var r = l[1];
       Object.keys(t).forEach(function (k) { t[k] += r[k]; });
-      h += "<tr><td>" + esc(l[0]) + "</td>" + ["dimes", "offrandesDimanche", "offrandesSemaine", "dons", "quotePart", "depensesDimanche", "depensesAutres", "salaires", "net"].map(function (k) { return '<td class="n">' + fmt(r[k]) + "</td>"; }).join("") + "</tr>";
+      h += "<tr" + (options.cumul && i === lignes.length - 1 ? ' class="total cumul"' : "") + "><td>" + esc(l[0]) + "</td>" + ["dimes", "offrandesDimanche", "offrandesSemaine", "dons", "quotePart", "depensesDimanche", "depensesAutres", "salaires", "net"].map(function (k) { return '<td class="n">' + fmt(r[k]) + "</td>"; }).join("") + "</tr>";
     });
-    if (lignes.length > 1) h += '<tr class="total"><td>Total</td>' + ["dimes", "offrandesDimanche", "offrandesSemaine", "dons", "quotePart", "depensesDimanche", "depensesAutres", "salaires", "net"].map(function (k) { return '<td class="n">' + fmt(t[k]) + "</td>"; }).join("") + "</tr>";
+    if (lignes.length > 1 && !options.sansTotal) h += '<tr class="total"><td>Total</td>' + ["dimes", "offrandesDimanche", "offrandesSemaine", "dons", "quotePart", "depensesDimanche", "depensesAutres", "salaires", "net"].map(function (k) { return '<td class="n">' + fmt(t[k]) + "</td>"; }).join("") + "</tr>";
     return h + "</table>";
   }
 
   // ---------- Paramètres (nom, exercice, quote-part, soutiens, pasteurs, CNPS) ----------
+  function afficherLogo() {
+    var im = document.getElementById("logo_entete"), l = S.logo();
+    if (!im) return;
+    if (l) { im.src = l; im.hidden = false; im.alt = "Logo de l'église"; } else { im.removeAttribute("src"); im.hidden = true; }
+  }
+  // Réduit l'image choisie (côté le plus long : 256 px) avant de la garder sur l'appareil.
+  function reduireImage(fichier, fini) {
+    if (!fichier || !/^image\//.test(fichier.type)) return fini("Choisissez une image (photo, PNG ou JPEG).");
+    var lecteur = new FileReader();
+    lecteur.onerror = function () { fini("Impossible de lire cette image."); };
+    lecteur.onload = function () {
+      var img = new Image();
+      img.onerror = function () { fini("Impossible d'ouvrir cette image."); };
+      img.onload = function () {
+        var max = 256, r = Math.min(1, max / Math.max(img.width, img.height));
+        var c = document.createElement("canvas"); c.width = Math.max(1, Math.round(img.width * r)); c.height = Math.max(1, Math.round(img.height * r));
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        var u = c.toDataURL("image/png");
+        if (u.length > 300000) u = c.toDataURL("image/jpeg", 0.85);
+        fini("", u);
+      };
+      img.src = lecteur.result;
+    };
+    lecteur.readAsDataURL(fichier);
+  }
+  function blocLogo() {
+    var l = S.logo();
+    return '<h3>Logo de l\'église</h3><p class="petit">Affiché en haut de l\'appli et sur le procès-verbal. Il reste sur cet appareil : il n\'est envoyé ni au classeur ni ailleurs. À choisir une fois sur chaque téléphone ou ordinateur.</p>' +
+      '<div class="logo-choix">' + (l ? '<img id="o_logo_apercu" class="logo-apercu" alt="Logo de l\'église" src="' + l + '">' : '<span class="petit" id="o_logo_apercu">Aucun logo choisi.</span>') +
+      '<label class="bouton-fichier secondaire">Choisir une image<input id="o_logo" type="file" accept="image/*"></label>' +
+      (l ? '<button class="secondaire" id="o_logo_retirer">Retirer le logo</button>' : "") + '</div><div id="msgLogo"></div>';
+  }
+  function brancherLogo() {
+    var f = document.getElementById("o_logo"), r = document.getElementById("o_logo_retirer");
+    if (f) f.onchange = function () {
+      reduireImage(f.files && f.files[0], function (err, u) {
+        if (!err) err = S.enregistrerLogo(u);
+        if (err) return message("msgLogo", err, "erreur");
+        vueParametres(); afficherLogo(); message("msgLogo", "Logo enregistré sur cet appareil.", "ok");
+      });
+    };
+    if (r) r.onclick = function () { S.enregistrerLogo(""); vueParametres(); afficherLogo(); message("msgLogo", "Logo retiré de cet appareil.", "ok"); };
+  }
   function vueParametres() {
     var p = parametres();
     var h = '<section class="carte"><h2>Paramètres</h2>';
@@ -131,7 +193,9 @@
       champTaux("o_at", "Accidents du travail (%)", p.cnpsAccidentTravail) + "</div>";
     if (peutSaisir()) h += '<button class="principal" id="o_param">Enregistrer les paramètres</button>';
     h += '<div id="msgParam"></div></section>';
+    h += '<section class="carte">' + blocLogo() + "</section>";
     contenu.innerHTML = h;
+    brancherLogo();
     var bp = document.getElementById("o_param");
     if (bp) bp.onclick = function () {
       var d = {
@@ -308,7 +372,8 @@
 
   function procesVerbal(op) {
     var p = parametres(), b = op.donnees, t = C.totalBilletage(b.detail);
-    var h = "<h2>Procès-verbal de billetage – " + esc(p.nomEglise) + "</h2><p>Culte du " + dateFr(op.date) + (b.type === "soir" ? " (culte en semaine)" : " (dimanche)") + ". Compté par : " + esc(compteursDe(b).join(", ")) + "." + (b.saisiPar ? " Saisi par : " + esc(b.saisiPar) + "." : "") + "</p>";
+    var lg = S.logo();
+    var h = (lg ? '<img class="pv-logo" alt="Logo de l\'église" src="' + lg + '">' : "") + "<h2>Procès-verbal de billetage – " + esc(p.nomEglise) + "</h2><p>Culte du " + dateFr(op.date) + (b.type === "soir" ? " (culte en semaine)" : " (dimanche)") + ". Compté par : " + esc(compteursDe(b).join(", ")) + "." + (b.saisiPar ? " Saisi par : " + esc(b.saisiPar) + "." : "") + "</p>";
     h += '<table><tr><th>Coupure</th><th class="n">Offrande (nb)</th><th class="n">Offrande (F)</th><th class="n">Dîme (nb)</th><th class="n">Dîme (F)</th></tr>';
     P.coupures.billets.map(function (v) { return "b" + v; }).concat(P.coupures.pieces.map(function (v) { return "p" + v; })).forEach(function (cle) {
       var v = Number(cle.slice(1)), no = (b.detail.offrande || {})[cle] || 0, nd = (b.detail.dime || {})[cle] || 0;
@@ -553,8 +618,7 @@
       (bi.equilibre ? '<p class="petit">Bilan équilibré.</p>' : '<div class="message erreur">Bilan déséquilibré : vérifiez les saisies.</div>') + "</section>";
     h += '<section class="carte"><h2>Tableau des flux de trésorerie</h2>' + tableComptes("Encaissements", fl.entrees, fl.totalEntrees) + tableComptes("Décaissements", fl.sorties, fl.totalSorties) +
       "<p>Variation de la trésorerie : <strong>" + fmt(fl.variation) + "</strong></p></section>";
-    var moisL = [];
-    for (var m = 1; m <= 12; m++) { var k = an + "-" + (m < 10 ? "0" : "") + m; moisL.push([k, C.recapMensuel(E, k)]); }
+    var moisL = moisDeLAnnee(E, an);
     h += '<section class="carte"><h2>État des ressources et des dépenses, mois par mois</h2>' + tableRecap(moisL) + "</section>";
     contenu.innerHTML = h;
     document.getElementById("e_an").onchange = function () { anneeEtats = num("e_an"); vueEtats(); };

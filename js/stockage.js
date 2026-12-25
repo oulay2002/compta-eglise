@@ -12,13 +12,13 @@
   // d'adresse recharge la page avec les noms du nouveau classeur.
   var CLE_CONNEXION = "compta_eglise_connexion_v2";
   var FORME_URL = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{20,}\/exec$/;
-  var ESSAI = { cache: "compta_eglise_cache_v1", file: "compta_eglise_file_v1", acces: "compta_eglise_cle_v1", synchro: "compta_eglise_synchro_v1", role: "compta_eglise_role_v1" };
+  var ESSAI = { cache: "compta_eglise_cache_v1", file: "compta_eglise_file_v1", acces: "compta_eglise_cle_v1", synchro: "compta_eglise_synchro_v1", role: "compta_eglise_role_v1", logo: "compta_eglise_logo_v1" };
   function empreinte(t) { var h = 5381; for (var i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; return h.toString(36); }
   function lireConnexion() { try { var v = localStorage.getItem(CLE_CONNEXION); return v ? JSON.parse(v) : {}; } catch (e) { return {}; } }
   function nomsPour(url) {
     if (!url) return ESSAI;
     var pre = "compta_eglise_v2_" + empreinte(String(url)) + "_";
-    return { cache: pre + "cache", file: pre + "file", acces: pre + "cle", synchro: pre + "synchro", role: pre + "role" };
+    return { cache: pre + "cache", file: pre + "file", acces: pre + "cle", synchro: pre + "synchro", role: pre + "role", logo: pre + "logo" };
   }
   var CONNEXION = lireConnexion();
   var URL_SCRIPT = CONNEXION.url || (window.CONFIG && window.CONFIG.urlScript) || "";
@@ -183,6 +183,12 @@
   function connexion() { return { nom: CONNEXION.nom || "", url: URL_SCRIPT }; }
   function definirCle(cle) { ecrireLocal(CLE_ACCES, cle); localStorage.removeItem(CLE_ROLE); }
   function aUneCle() { return !!lireLocal(CLE_ACCES, ""); }
+  // Logo de l'église : gardé sur cet appareil seulement, pour ce classeur. Jamais envoyé.
+  function logo() { try { return localStorage.getItem(NOMS.logo) || ""; } catch (e) { return ""; } }
+  function enregistrerLogo(dataUrl) {
+    try { if (dataUrl) localStorage.setItem(NOMS.logo, dataUrl); else localStorage.removeItem(NOMS.logo); return ""; }
+    catch (e) { return "Image trop lourde pour cet appareil : choisissez une image plus petite."; }
+  }
 
   // Saisies d'essai restées sur cet appareil alors que l'appli est branchée au vrai classeur.
   function essaisPresents() {
@@ -200,6 +206,6 @@
     etat: etat, charger: charger, enregistrer: enregistrer, synchroniser: synchroniser,
     definirCle: definirCle, aUneCle: aUneCle, modeEssai: modeEssai, exporterSauvegarde: exporterSauvegarde,
     essaisPresents: essaisPresents, effacerEssais: effacerEssais,
-    enregistrerConnexion: enregistrerConnexion, connexion: connexion
+    enregistrerConnexion: enregistrerConnexion, connexion: connexion, logo: logo, enregistrerLogo: enregistrerLogo
   };
 })();

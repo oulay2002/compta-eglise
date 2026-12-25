@@ -2,6 +2,17 @@
 body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; margin: 0; color: #1d2530; background: #f6f7f9; font-size: 16px; }
 .entete { background: #1f3a5f; color: #fff; padding: calc(12px + env(safe-area-inset-top)) 16px 0; position: sticky; top: 0; z-index: 2; }
 .entete h1 { font-size: 1.15rem; margin: 0 0 6px; }
+.titre-ligne { display: flex; align-items: center; gap: 10px; }
+.titre-ligne h1 { margin-bottom: 0; }
+.entete .titre-ligne { margin-bottom: 6px; }
+.logo-entete { height: 40px; width: auto; max-width: 80px; object-fit: contain; background: #fff; border-radius: 6px; padding: 2px; }
+.logo-entete[hidden] { display: none; }
+.logo-choix { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 8px 0; }
+.logo-apercu { height: 72px; width: auto; max-width: 160px; object-fit: contain; border: 1px solid #d0d7e2; border-radius: 6px; padding: 4px; background: #fff; }
+.bouton-fichier { display: inline-block; cursor: pointer; padding: 10px 14px; border-radius: 6px; border: 1px solid #1f3a5f; color: #1f3a5f; background: #fff; font-weight: 600; }
+.bouton-fichier input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.pv-logo { display: block; height: 60px; width: auto; max-width: 160px; object-fit: contain; margin: 0 auto 6px; }
+tr.cumul td { background: #eef3fa; }
 .bandeau { font-size: .85rem; opacity: .9; margin-bottom: 8px; }
 .bandeau .alerte { background: #f5c542; color: #3a2a00; padding: 2px 6px; border-radius: 4px; display: inline-block; margin: 2px 0; }
 .menu { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 8px; }
