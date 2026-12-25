@@ -1,5 +1,5 @@
 /*
- * PLAN DE COMPTES ET CATÉGORIES – à faire relire par le responsable comptable.
+ * PLAN DE COMPTES ET CATÉGORIES – à faire relire par un comptable.
  * C'est le seul fichier à modifier pour changer un numéro de compte, un libellé
  * ou une catégorie. Les numéros marqués "guide" viennent du guide d'application
  * SYCEBNL (OHADA), "syscohada" du plan SYSCOHADA révisé ; les autres sont marqués "a_confirmer".
@@ -53,7 +53,7 @@
       "6524":  { libelle: "Aides sociales aux fidèles", statut: "a_confirmer" },
       "6525":  { libelle: "Soutiens alloués aux départements de l'église", statut: "a_confirmer" },
       "658":   { libelle: "Autres charges de fonctionnement", statut: "a_confirmer" },
-      "6611":  { libelle: "Rémunérations des pasteurs et employés", statut: "guide" },
+      "6611":  { libelle: "Rémunérations des salariés (pasteurs et autres)", statut: "guide" },
       "664":   { libelle: "Charges sociales (part de l'église)", statut: "guide" },
       // Ressources
       "70410": { libelle: "Dons en argent", statut: "guide" },

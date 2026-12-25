@@ -98,7 +98,7 @@
       tableRecap([[mois, r], ["Cumul de l'année " + an, cumul]], { sansTotal: true, cumul: true }) +
       '<p class="petit">Le cumul additionne les douze mois de ' + an + " : c'est la ligne Total de l'écran « États annuels » pour " + an + "." +
       (Number(an) < Number(p0.annee) ? " L'exercice " + esc(p0.annee) + " n'a pas encore commencé : ce cumul porte sur " + an + "." : "") + "</p></section>";
-    if (!operations("ouverture").length) h += '<section class="carte"><div class="message info">Pour commencer : écran « Paramètres » (taux de la quote-part, soutiens, pasteurs), puis écran « Ouverture » (soldes de caisse, de banque et d\'épargne au 31 décembre).</div></section>';
+    if (!operations("ouverture").length) h += '<section class="carte"><div class="message info">Pour commencer : écran « Paramètres » (taux de la quote-part, soutiens, salariés), puis écran « Ouverture » (soldes de caisse, de banque et d\'épargne au 31 décembre).</div></section>';
     if (S.modeEssai()) h += '<section class="carte"><div class="message info">Mode essai. Pour brancher le classeur Google de votre église, ouvrez l\'écran « Accès ».</div></section>';
     if (!S.modeEssai()) h += '<section class="carte"><button class="secondaire" id="synchro">Envoyer les saisies en attente et relire le classeur</button><div id="msgSynchro"></div></section>';
     contenu.innerHTML = h;
@@ -209,10 +209,10 @@
       '<div><label>Arrondi au multiple supérieur de (F)</label><input id="o_arr" type="number" value="' + esc(p.quotePartArrondi) + '"></div></div>';
     h += '<h3>Soutiens de fin de mois</h3><p class="petit">Une ligne par personne : nom, fonction et montant habituel. Retirer une personne ne change rien aux soutiens déjà enregistrés.</p>' +
       '<div class="liste-lignes"><div class="entetes-liste"><span>Nom</span><span>Fonction</span><span>Montant (F)</span><span></span></div><div id="o_soutiens"></div></div><button class="secondaire" id="o_sout_plus" type="button">+ Ajouter une ligne</button>';
-    h += '<h3>Pasteurs salariés</h3><p class="petit">Une ligne par pasteur : nom, fonction (facultative, par exemple pasteur principal) et salaire brut mensuel.</p>' +
+    h += '<h3>Salariés de l\'église</h3><p class="petit">Une ligne par salarié, pasteur ou autre : nom, fonction (par exemple pasteur principal, gardien, secrétaire) et salaire brut mensuel.</p>' +
       '<div class="liste-lignes"><div class="entetes-liste"><span>Nom</span><span>Fonction</span><span>Salaire brut (F)</span><span></span></div><div id="o_pasteurs"></div></div><button class="secondaire" id="o_past_plus" type="button">+ Ajouter une ligne</button>';
     h += '<h3>Taux CNPS (à confirmer auprès de la CNPS)</h3><div class="ligne">' +
-      champTaux("o_rs", "Retraite, part du pasteur (%)", p.cnpsRetraiteSalarie) + champTaux("o_re", "Retraite, part de l'église (%)", p.cnpsRetraiteEmployeur) +
+      champTaux("o_rs", "Retraite, part du salarié (%)", p.cnpsRetraiteSalarie) + champTaux("o_re", "Retraite, part de l'église (%)", p.cnpsRetraiteEmployeur) +
       champTaux("o_pf", "Prestations familiales (%)", p.cnpsPrestationsFamiliales) + champTaux("o_mat", "Maternité (%)", p.cnpsMaternite) +
       champTaux("o_at", "Accidents du travail (%)", p.cnpsAccidentTravail) + "</div>";
     if (peutSaisir()) h += '<button class="principal" id="o_param">Enregistrer les paramètres</button>';
@@ -232,7 +232,7 @@
         '<button class="retirer" type="button" title="Retirer cette ligne" aria-label="Retirer cette ligne">✕</button></div>';
     }
     function lignePasteur(x) {
-      return '<div class="ligne-personne"><input class="lp_nom" aria-label="Nom" placeholder="Nom du pasteur" value="' + esc(x[0] || "") + '">' +
+      return '<div class="ligne-personne"><input class="lp_nom" aria-label="Nom" placeholder="Nom" value="' + esc(x[0] || "") + '">' +
         '<input class="lp_fct" aria-label="Fonction" placeholder="Fonction (facultatif)" value="' + esc(x[2] || "") + '">' +
         '<input class="lp_mt" aria-label="Salaire brut" placeholder="Salaire brut (F)" inputmode="numeric" value="' + esc(x[1] || "") + '">' +
         '<button class="retirer" type="button" title="Retirer cette ligne" aria-label="Retirer cette ligne">✕</button></div>';
@@ -266,8 +266,8 @@
       document.querySelectorAll("#o_pasteurs .ligne-personne").forEach(function (l) {
         var n = nettoyer(l.querySelector(".lp_nom").value), m = montantDe(l.querySelector(".lp_mt").value), f = nettoyer(l.querySelector(".lp_fct").value);
         if (!n && !m && !f) return;
-        if (!n) { err = err || "Pasteurs : une ligne n'a pas de nom."; return; }
-        if (m && !/^\d+$/.test(m)) { err = err || "Pasteurs : le salaire de " + n + " doit être un nombre."; return; }
+        if (!n) { err = err || "Salariés : une ligne n'a pas de nom."; return; }
+        if (m && !/^\d+$/.test(m)) { err = err || "Salariés : le salaire de " + n + " doit être un nombre."; return; }
         past.push(n + " ; " + (m || "0") + (f ? " ; " + f : ""));
       });
       return { err: err, soutiens: sout.join("\n"), pasteurs: past.join("\n") };
@@ -291,7 +291,7 @@
     var p = parametres();
     var ouv = operations("ouverture");
     var h = '<section class="carte"><h2>Ouverture de l\'exercice ' + esc(p.annee) + ' : soldes de départ</h2>';
-    h += '<p class="petit">Le taux de la quote-part, les soutiens, les pasteurs et le nom de l\'église se règlent dans l\'écran « Paramètres ».</p>';
+    h += '<p class="petit">Le taux de la quote-part, les soutiens, les salariés et le nom de l\'église se règlent dans l\'écran « Paramètres ».</p>';
     if (ouv.length && !ouv.every(function (o) { return annulee(o.id); })) {
       var d = ouv[ouv.length - 1].donnees;
       h += '<p>Ouverture enregistrée le ' + dateFr(ouv[ouv.length - 1].date) + " : caisse " + fmt(d.caisse) + ", banque " + fmt(d.banque) + ", épargne " + fmt(d.epargne) + ". Pour la corriger, annulez-la dans le Journal puis saisissez-la de nouveau.</p>";
@@ -589,22 +589,22 @@
   // ---------- Salaires ----------
   function vueSalaires() {
     var p = parametres(), pasteurs = lignesListe(p.pasteurs);
-    var h = '<section class="carte"><h2>Salaires des pasteurs</h2><div class="message info">Les salaires ne sont pas encore déclarés à la CNPS ni aux impôts. L\'appli calcule et suit les montants dus, mais les déclarations restent à faire par l\'église. Taux à confirmer auprès de la CNPS.</div>';
+    var h = '<section class="carte"><h2>Salaires des salariés de l\'église</h2><div class="message info">L\'appli calcule et suit les montants dus à la CNPS et aux impôts ; les déclarations restent à faire par l\'église. Taux à confirmer auprès de la CNPS.</div>';
     if (peutSaisir()) {
-      h += '<div class="ligne"><div><label>Pasteur</label><select id="s_nom">' + pasteurs.map(function (x, i) { return '<option value="' + i + '">' + esc(x[0]) + (x[2] ? " (" + esc(x[2]) + ")" : "") + "</option>"; }).join("") + '</select></div>' +
+      h += '<div class="ligne"><div><label>Salarié</label><select id="s_nom">' + pasteurs.map(function (x, i) { return '<option value="' + i + '">' + esc(x[0]) + (x[2] ? " (" + esc(x[2]) + ")" : "") + "</option>"; }).join("") + '</select></div>' +
         '<div><label>Mois</label><input id="s_mois" type="month" value="' + aujourdhui().slice(0, 7) + '"></div>' +
         '<div><label>Date du prélèvement</label><input id="s_date" type="date" value="' + aujourdhui() + '"></div>' +
         '<div><label>Salaire brut (F)</label><input id="s_brut" inputmode="numeric"></div>' +
         '<div><label>ITS retenu (F, selon le bulletin)</label><input id="s_its" inputmode="numeric" value="0"></div></div><div id="s_calc"></div>' +
         '<button class="principal" id="s_ok">Enregistrer le salaire</button><div id="msgS"></div>';
-      if (!pasteurs.length) h += '<div class="message info">Ajoutez la liste des pasteurs salariés dans l\'écran Paramètres.</div>';
+      if (!pasteurs.length) h += '<div class="message info">Ajoutez la liste des salariés de l\'église dans l\'écran Paramètres.</div>';
     }
     contenu.innerHTML = h + "</section>" + sectionDernieres("salaire");
     if (!peutSaisir() || !pasteurs.length) return;
     function remplir() { document.getElementById("s_brut").value = pasteurs[Number(val("s_nom"))][1] || ""; calc(); }
     function calc() {
       var c = C.calculSalaire(num("s_brut"), num("s_its"), p);
-      document.getElementById("s_calc").innerHTML = '<table style="margin-top:12px"><tr><td>Net versé au pasteur (banque)</td><td class="n">' + fmt(c.net) + "</td></tr><tr><td>ITS dû aux impôts</td><td class=\"n\">" + fmt(c.its) + "</td></tr><tr><td>Part du pasteur due à la CNPS (retraite + CMU)</td><td class=\"n\">" + fmt(c.cnpsSalarie) + "</td></tr><tr><td>Charges de l'église dues à la CNPS</td><td class=\"n\">" + fmt(c.chargesEglise) + '</td></tr><tr class="total"><td>Coût total pour l\'église</td><td class="n">' + fmt(c.brut + c.chargesEglise) + "</td></tr></table>";
+      document.getElementById("s_calc").innerHTML = '<table style="margin-top:12px"><tr><td>Net versé au salarié (banque)</td><td class="n">' + fmt(c.net) + "</td></tr><tr><td>ITS dû aux impôts</td><td class=\"n\">" + fmt(c.its) + "</td></tr><tr><td>Part du salarié due à la CNPS (retraite + CMU)</td><td class=\"n\">" + fmt(c.cnpsSalarie) + "</td></tr><tr><td>Charges de l'église dues à la CNPS</td><td class=\"n\">" + fmt(c.chargesEglise) + '</td></tr><tr class="total"><td>Coût total pour l\'église</td><td class="n">' + fmt(c.brut + c.chargesEglise) + "</td></tr></table>";
     }
     document.getElementById("s_nom").onchange = remplir;
     document.getElementById("s_brut").oninput = calc;
@@ -748,7 +748,7 @@
     var cr = C.compteDeResultat(E.filter(function (e) { return e.type !== "ouverture"; }), debut, fin);
     var bi = C.bilan(E, fin);
     var fl = C.fluxTresorerie(E, debut, fin);
-    var h = '<section class="carte"><h2>États annuels ' + an + " – " + esc(p.nomEglise) + '</h2><p class="petit">Présentation simplifiée à faire valider par le responsable comptable avant tout dépôt.</p><div class="ligne ecran-seul"><div><label>Exercice</label><input id="e_an" type="number" value="' + an + '"></div></div><button class="secondaire ecran-seul" id="e_print">Imprimer les états</button></section>';
+    var h = '<section class="carte"><h2>États annuels ' + an + " – " + esc(p.nomEglise) + '</h2><p class="petit">Présentation simplifiée à faire valider par un comptable avant tout dépôt.</p><div class="ligne ecran-seul"><div><label>Exercice</label><input id="e_an" type="number" value="' + an + '"></div></div><button class="secondaire ecran-seul" id="e_print">Imprimer les états</button></section>';
     h += '<section class="carte"><h2>Compte de résultat (ressources et emplois)</h2>' + tableComptes("Ressources", cr.ressources, cr.totalRessources) + tableComptes("Emplois", cr.emplois, cr.totalEmplois) +
       '<p><strong>' + (cr.resultat >= 0 ? "Excédent" : "Déficit") + " de l'exercice : " + fmt(Math.abs(cr.resultat)) + "</strong></p></section>";
     h += '<section class="carte"><h2>Bilan au 31/12/' + an + "</h2>" + tableComptes("Actif", bi.actif, bi.totalActif) + tableComptes("Fonds et dettes", bi.passif, bi.totalPassif) +

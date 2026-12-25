@@ -3,7 +3,7 @@
 Appli web statique (HTML et JavaScript, sans serveur ni base payante) qui tient la
 comptabilité de l'église selon le cahier des charges : billetage par coupure, contrôle
 et procès-verbal à signer, dépenses du dimanche, charges de fonctionnement, soutiens de
-fin de mois, caisse et banque, salaires des pasteurs, dons et legs avec registre des
+fin de mois, caisse et banque, salaires des salariés (pasteurs et autres), dons et legs avec registre des
 donateurs, journal, et états annuels (compte de résultat, bilan, flux de trésorerie,
 état des ressources et dépenses).
 
@@ -130,16 +130,16 @@ propose de les effacer.
 
 ## 4. Utilisation
 
-1. **Paramètres** : nom de l'église, exercice 2027, taux de quote-part (12 %), arrondi, liste des soutiens de fin de mois, liste des pasteurs salariés, taux CNPS. En bas du même écran, **Logo de l'église** : choisissez une image ; elle s'affiche en haut de l'appli et sur le procès-verbal. Le logo reste sur l'appareil (ni classeur, ni dépôt) : à choisir sur chaque téléphone ou ordinateur.
+1. **Paramètres** : nom de l'église, exercice 2027, taux de quote-part (12 %), arrondi, liste des soutiens de fin de mois, liste des salariés de l'église (pasteurs et autres, avec leur fonction), taux CNPS. En bas du même écran, **Logo de l'église** : choisissez une image ; elle s'affiche en haut de l'appli et sur le procès-verbal. Le logo reste sur l'appareil (ni classeur, ni dépôt) : à choisir sur chaque téléphone ou ordinateur.
    Puis **Ouverture** : soldes de caisse, banque et épargne au 31 décembre 2026.
 2. **Billetage** chaque dimanche après le comptage collectif ; les offrandes des cultes en semaine se saisissent avec le type « Culte en semaine », sans quote-part.
 3. **Contrôle et PV** : recomptage coupure par coupure, écart affiché, puis impression du procès-verbal à signer (choisir « Enregistrer en PDF » dans la fenêtre d'impression pour un PDF).
 4. **Dépenses** : du dimanche, de fonctionnement, ou soutiens de fin de mois (liste cochée).
 5. **Caisse et banque** : versements à la banque, retraits, frais, épargne, paiements CNPS et ITS.
-6. **Salaires** : un salaire par pasteur et par mois ; l'ITS vient du bulletin de paie ; l'appli calcule les parts CNPS et suit ce qui reste dû.
+6. **Salaires** : un salaire par salarié et par mois ; l'ITS vient du bulletin de paie ; l'appli calcule les parts CNPS et suit ce qui reste dû.
 7. **Dons et legs** : en argent ou en nature (à leur valeur) ; impression du registre des donateurs, à recopier dans le registre papier coté et paraphé.
 8. **Journal** : aucune écriture n'est modifiée ni supprimée ; une erreur se corrige par « Annuler l'opération », qui passe l'écriture inverse avec un motif.
-9. **États annuels** : à faire valider par le responsable comptable avant tout dépôt.
+9. **États annuels** : à faire valider par un comptable avant tout dépôt.
 
 Sauvegarde : écran Journal > « Télécharger une sauvegarde complète », une fois par mois,
 en plus de l'historique des versions de Google Sheets.
@@ -149,7 +149,7 @@ en plus de l'historique des versions de Google Sheets.
 - Les numéros marqués `a_confirmer` dans `js/plan-comptes.js`.
 - La règle d'arrondi de la quote-part : en 2026, 33 des 55 dimanches vérifiés correspondent à « 12 % arrondi à la centaine supérieure » ; les autres ont été arrondis à la main. Le paramètre se change dans l'écran Paramètres.
 - Les taux CNPS (taux 2025 repris du CLEISS) et la présentation des états financiers SYCEBNL.
-- Les salaires des pasteurs ne sont pas déclarés à la CNPS ni aux impôts : l'appli suit les montants dus mais ne déclare rien.
+- Déclarations CNPS et impôts : l'appli suit les montants dus mais ne déclare rien ; les déclarations restent à faire par l'église.
 
 ## Tests
 
