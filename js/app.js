@@ -185,8 +185,10 @@
       '<div><label>Exercice</label><input id="o_annee" type="number" value="' + esc(p.annee) + '"></div></div>';
     h += '<h3>Quote-part</h3><div class="ligne"><div><label>Taux (%)</label><input id="o_taux" type="number" step="0.01" value="' + (p.quotePartTaux * 100) + '"></div>' +
       '<div><label>Arrondi au multiple supérieur de (F)</label><input id="o_arr" type="number" value="' + esc(p.quotePartArrondi) + '"></div></div>';
-    h += '<h3>Soutiens de fin de mois</h3><p class="petit">Une ligne par bénéficiaire : nom ; EPOUSES ou ETUD ; montant habituel. Exemple : Mme K. ; EPOUSES ; 50000</p><textarea id="o_soutiens" rows="5">' + esc(p.soutiens) + "</textarea>";
-    h += '<h3>Pasteurs salariés</h3><p class="petit">Une ligne par pasteur : nom ; salaire brut mensuel. Exemple : Pasteur A. ; 300000</p><textarea id="o_pasteurs" rows="3">' + esc(p.pasteurs) + "</textarea>";
+    h += '<h3>Soutiens de fin de mois</h3><p class="petit">Une ligne par personne : nom, fonction et montant habituel. Retirer une personne ne change rien aux soutiens déjà enregistrés.</p>' +
+      '<div class="liste-lignes"><div class="entetes-liste"><span>Nom</span><span>Fonction</span><span>Montant (F)</span><span></span></div><div id="o_soutiens"></div></div><button class="secondaire" id="o_sout_plus" type="button">+ Ajouter une ligne</button>';
+    h += '<h3>Pasteurs salariés</h3><p class="petit">Une ligne par pasteur : nom, fonction (facultative, par exemple pasteur principal) et salaire brut mensuel.</p>' +
+      '<div class="liste-lignes"><div class="entetes-liste"><span>Nom</span><span>Fonction</span><span>Salaire brut (F)</span><span></span></div><div id="o_pasteurs"></div></div><button class="secondaire" id="o_past_plus" type="button">+ Ajouter une ligne</button>';
     h += '<h3>Taux CNPS (à confirmer auprès de la CNPS)</h3><div class="ligne">' +
       champTaux("o_rs", "Retraite, part du pasteur (%)", p.cnpsRetraiteSalarie) + champTaux("o_re", "Retraite, part de l'église (%)", p.cnpsRetraiteEmployeur) +
       champTaux("o_pf", "Prestations familiales (%)", p.cnpsPrestationsFamiliales) + champTaux("o_mat", "Maternité (%)", p.cnpsMaternite) +
@@ -196,11 +198,63 @@
     h += '<section class="carte">' + blocLogo() + "</section>";
     contenu.innerHTML = h;
     brancherLogo();
+    var typesSoutien = [["EPOUSES", "Épouse de pasteur"], ["ETUD", "Étudiant pasteur"]];
+    function ligneSoutien(x) {
+      var t = (x[1] || "EPOUSES").toUpperCase(), types = typesSoutien.slice();
+      if (!types.some(function (y) { return y[0] === t; })) types.push([t, (C.categorie(t) || {}).libelle || t]);
+      return '<div class="ligne-personne"><input class="ls_nom" aria-label="Nom" placeholder="Nom" value="' + esc(x[0] || "") + '">' +
+        '<select class="ls_type" aria-label="Fonction">' + types.map(function (y) { return '<option value="' + esc(y[0]) + '"' + (y[0] === t ? " selected" : "") + ">" + esc(y[1]) + "</option>"; }).join("") + "</select>" +
+        '<input class="ls_mt" aria-label="Montant" placeholder="Montant (F)" inputmode="numeric" value="' + esc(x[2] || "") + '">' +
+        '<button class="retirer" type="button" title="Retirer cette ligne" aria-label="Retirer cette ligne">✕</button></div>';
+    }
+    function lignePasteur(x) {
+      return '<div class="ligne-personne"><input class="lp_nom" aria-label="Nom" placeholder="Nom du pasteur" value="' + esc(x[0] || "") + '">' +
+        '<input class="lp_fct" aria-label="Fonction" placeholder="Fonction (facultatif)" value="' + esc(x[2] || "") + '">' +
+        '<input class="lp_mt" aria-label="Salaire brut" placeholder="Salaire brut (F)" inputmode="numeric" value="' + esc(x[1] || "") + '">' +
+        '<button class="retirer" type="button" title="Retirer cette ligne" aria-label="Retirer cette ligne">✕</button></div>';
+    }
+    function remplir(id, lignes, fabrique, vide) {
+      var z = document.getElementById(id);
+      z.innerHTML = (lignes.length ? lignes : [vide]).map(fabrique).join("");
+    }
+    remplir("o_soutiens", lignesListe(p.soutiens), ligneSoutien, ["", "EPOUSES", ""]);
+    remplir("o_pasteurs", lignesListe(p.pasteurs), lignePasteur, ["", "", ""]);
+    contenu.addEventListener("click", function (ev) {
+      var b = ev.target;
+      if (!b.classList || !b.classList.contains("retirer")) return;
+      var l = b.closest(".ligne-personne"), z = l.parentNode;
+      l.parentNode.removeChild(l);
+      if (!z.querySelector(".ligne-personne")) z.insertAdjacentHTML("beforeend", z.id === "o_soutiens" ? ligneSoutien(["", "EPOUSES", ""]) : lignePasteur(["", "", ""]));
+    });
+    document.getElementById("o_sout_plus").onclick = function () { document.getElementById("o_soutiens").insertAdjacentHTML("beforeend", ligneSoutien(["", "EPOUSES", ""])); var i = document.querySelectorAll("#o_soutiens .ls_nom"); i[i.length - 1].focus(); };
+    document.getElementById("o_past_plus").onclick = function () { document.getElementById("o_pasteurs").insertAdjacentHTML("beforeend", lignePasteur(["", "", ""])); var i = document.querySelectorAll("#o_pasteurs .lp_nom"); i[i.length - 1].focus(); };
+    function nettoyer(t) { return String(t || "").replace(/[;\n\r]/g, " ").replace(/\s+/g, " ").trim(); }
+    function montantDe(t) { return String(t || "").replace(/[\s\u00a0\u202f.]/g, ""); }
+    function lireListes() {
+      var err = "", sout = [], past = [];
+      document.querySelectorAll("#o_soutiens .ligne-personne").forEach(function (l) {
+        var n = nettoyer(l.querySelector(".ls_nom").value), m = montantDe(l.querySelector(".ls_mt").value);
+        if (!n && !m) return;
+        if (!n) { err = err || "Soutiens : une ligne a un montant mais pas de nom."; return; }
+        if (m && !/^\d+$/.test(m)) { err = err || "Soutiens : le montant de " + n + " doit être un nombre."; return; }
+        sout.push(n + " ; " + l.querySelector(".ls_type").value + " ; " + (m || "0"));
+      });
+      document.querySelectorAll("#o_pasteurs .ligne-personne").forEach(function (l) {
+        var n = nettoyer(l.querySelector(".lp_nom").value), m = montantDe(l.querySelector(".lp_mt").value), f = nettoyer(l.querySelector(".lp_fct").value);
+        if (!n && !m && !f) return;
+        if (!n) { err = err || "Pasteurs : une ligne n'a pas de nom."; return; }
+        if (m && !/^\d+$/.test(m)) { err = err || "Pasteurs : le salaire de " + n + " doit être un nombre."; return; }
+        past.push(n + " ; " + (m || "0") + (f ? " ; " + f : ""));
+      });
+      return { err: err, soutiens: sout.join("\n"), pasteurs: past.join("\n") };
+    }
     var bp = document.getElementById("o_param");
     if (bp) bp.onclick = function () {
+      var listes = lireListes();
+      if (listes.err) { message("msgParam", listes.err, "erreur"); return; }
       var d = {
         nomEglise: val("o_nom"), annee: num("o_annee"), quotePartTaux: Number(val("o_taux")) / 100, quotePartArrondi: num("o_arr"),
-        soutiens: val("o_soutiens"), pasteurs: val("o_pasteurs"),
+        soutiens: listes.soutiens, pasteurs: listes.pasteurs,
         cnpsRetraiteSalarie: Number(val("o_rs")) / 100, cnpsRetraiteEmployeur: Number(val("o_re")) / 100,
         cnpsPrestationsFamiliales: Number(val("o_pf")) / 100, cnpsMaternite: Number(val("o_mat")) / 100, cnpsAccidentTravail: Number(val("o_at")) / 100
       };
@@ -513,7 +567,7 @@
     var p = parametres(), pasteurs = lignesListe(p.pasteurs);
     var h = '<section class="carte"><h2>Salaires des pasteurs</h2><div class="message info">Les salaires ne sont pas encore déclarés à la CNPS ni aux impôts. L\'appli calcule et suit les montants dus, mais les déclarations restent à faire par l\'église. Taux à confirmer auprès de la CNPS.</div>';
     if (peutSaisir()) {
-      h += '<div class="ligne"><div><label>Pasteur</label><select id="s_nom">' + pasteurs.map(function (x, i) { return '<option value="' + i + '">' + esc(x[0]) + "</option>"; }).join("") + '</select></div>' +
+      h += '<div class="ligne"><div><label>Pasteur</label><select id="s_nom">' + pasteurs.map(function (x, i) { return '<option value="' + i + '">' + esc(x[0]) + (x[2] ? " (" + esc(x[2]) + ")" : "") + "</option>"; }).join("") + '</select></div>' +
         '<div><label>Mois</label><input id="s_mois" type="month" value="' + aujourdhui().slice(0, 7) + '"></div>' +
         '<div><label>Date du prélèvement</label><input id="s_date" type="date" value="' + aujourdhui() + '"></div>' +
         '<div><label>Salaire brut (F)</label><input id="s_brut" inputmode="numeric"></div>' +
