@@ -12,15 +12,17 @@
   function val(id) { var el = document.getElementById(id); return el ? el.value : ""; }
   function num(id) { return Math.round(Number(String(val(id)).replace(/\s/g, "").replace(",", ".")) || 0); }
   function peutSaisir() { return S.etat.role === "saisie"; }
-  function message(id, texte, genre) { var el = document.getElementById(id); if (el) el.innerHTML = '<div class="message ' + (genre || "info") + '">' + esc(texte) + "</div>"; }
+  function message(id, texte, genre) { var el = document.getElementById(id); if (el) { el.innerHTML = '<div class="message ' + (genre || "info") + '">' + esc(texte) + "</div>"; try { el.scrollIntoView({ block: "center" }); } catch (e) {} } }
 
   function parametres() {
     var p = null;
     S.etat.operations.forEach(function (o) { if (o.type === "parametres") p = o.donnees; });
     var d = P.defauts, r = {};
     Object.keys(d).forEach(function (k) { r[k] = d[k]; });
-    var auj = new Date(); r.nomEglise = window.CONFIG.nomEglise; r.annee = auj.getFullYear() + (auj.getMonth() >= 9 ? 1 : 0); r.soutiens = ""; r.pasteurs = "";
-    if (p) Object.keys(p).forEach(function (k) { r[k] = p[k]; });
+    var auj = new Date(); r.nomEglise = S.connexion().nom || window.CONFIG.nomEglise || "Église"; r.annee = auj.getFullYear() + (auj.getMonth() >= 9 ? 1 : 0); r.soutiens = ""; r.pasteurs = "";
+    // Le nom enregistré à l'Ouverture (dans le classeur, le même pour tous les appareils)
+    // passe avant celui de l'écran Accès ; un nom vide ne remplace rien.
+    if (p) Object.keys(p).forEach(function (k) { if (!(k === "nomEglise" && !String(p[k] || "").trim())) r[k] = p[k]; });
     return r;
   }
 
@@ -41,7 +43,7 @@
     return S.enregistrer(op, ecritures).then(function () {
       bandeau();
       if (apres) apres();
-      message(idMessage, S.etat.erreur ? S.etat.erreur : "Enregistré.", S.etat.erreur ? "info" : "ok");
+      message(idMessage, S.etat.horsLigne && S.etat.enAttente ? "Enregistré sur cet appareil. Pas de connexion : l'envoi au classeur se fera au retour du réseau." : (S.etat.erreur ? S.etat.erreur : "Enregistré."), S.etat.erreur || S.etat.horsLigne ? "info" : "ok");
     }).catch(function (err) { message(idMessage, err.message || String(err), "erreur"); });
   }
 
@@ -65,28 +67,39 @@
     var t = [];
     if (S.modeEssai()) t.push('<span class="alerte">Mode essai : données gardées seulement sur cet appareil</span>');
     else t.push(S.etat.role === "saisie" ? "Accès : saisie" : S.etat.role === "lecture" ? "Accès : lecture seule" : "Accès : aucune clé");
-    if (S.etat.enAttente) t.push('<span class="alerte">' + S.etat.enAttente + " saisie(s) en attente d'envoi</span>");
+    var coupe = !navigator.onLine || S.etat.horsLigne;
+    if (!S.modeEssai() && (!S.etat.aJour || coupe)) t.push('<span class="alerte">' + (coupe ? "Hors connexion" : "Classeur pas relu") + " : chiffres " + (S.etat.derniereSynchro ? "du " + dateHeure(S.etat.derniereSynchro) : "jamais relus") + ", peut-être pas à jour</span>");
+    if (S.etat.enAttente) t.push('<span class="alerte">' + S.etat.enAttente + " saisie(s) gardée(s) sur l'appareil, envoi " + (coupe ? "au retour du réseau" : "à refaire") + "</span>");
     if (S.etat.erreur) t.push('<span class="alerte">' + esc(S.etat.erreur) + "</span>");
-    document.getElementById("bandeau").innerHTML = t.join(" · ");
-    document.getElementById("titre").textContent = "Comptabilité – " + parametres().nomEglise;
+    document.getElementById("bandeau").innerHTML = t.join(" ");
+    var titre = window.CONFIG.nomAppli || "Comptabilité Église";
+    document.getElementById("titre").textContent = titre; document.title = titre;
   }
 
-  function aller(ecran) { ecranActuel = ecran; menu(); (VUES[ecran] || VUES.accueil)(); try { window.scrollTo(0, 0); } catch (e) {} }
+  function aller(ecran) {
+    if (!VUES[ecran]) ecran = "accueil";
+    ecranActuel = ecran; menu(); VUES[ecran]();
+    if (location.hash !== "#" + ecran) { try { history.replaceState(null, "", "#" + ecran); } catch (e) {} }
+    try { window.scrollTo(0, 0); } catch (e) {}
+  }
+  function dateHeure(iso) { var d = new Date(iso); return dateFr(iso.slice(0, 10)) + " à " + (d.getHours() < 10 ? "0" : "") + d.getHours() + " h " + (d.getMinutes() < 10 ? "0" : "") + d.getMinutes(); }
 
   // ---------- Accueil ----------
   function vueAccueil() {
     var s = C.soldes(S.etat.ecritures);
     var mois = aujourdhui().slice(0, 7);
     var r = C.recapMensuel(S.etat.ecritures, mois);
-    var h = '<section class="carte"><h2>Soldes à ce jour</h2><div class="chiffres">' +
+    var titreSoldes = S.modeEssai() ? "Soldes (mode essai, cet appareil)" : (S.etat.aJour && navigator.onLine ? "Soldes à jour" : "Soldes au dernier relevé" + (S.etat.derniereSynchro ? " du " + dateHeure(S.etat.derniereSynchro) : "") + " : pas à jour");
+    var h = '<section class="carte"><h2>' + titreSoldes + '</h2><div class="chiffres">' +
       chiffre("Caisse", s["571"]) + chiffre("Banque", s["5211"]) + chiffre("Épargne", s["521E"]) +
       chiffre("Dû à la CNPS", -(s["431"] || 0)) + chiffre("ITS dû aux impôts", -(s["447"] || 0)) + "</div></section>";
     h += '<section class="carte"><h2>Mois en cours (' + mois + ")</h2>" + tableRecap([[mois, r]]) + "</section>";
     if (!operations("ouverture").length) h += '<section class="carte"><div class="message info">Commencez par l\'écran « Ouverture » : soldes de caisse et de banque au 31 décembre, taux de la quote-part, liste des soutiens et des pasteurs.</div></section>';
+    if (S.modeEssai()) h += '<section class="carte"><div class="message info">Mode essai. Pour brancher le classeur Google de votre église, ouvrez l\'écran « Accès ».</div></section>';
     if (!S.modeEssai()) h += '<section class="carte"><button class="secondaire" id="synchro">Envoyer les saisies en attente et relire le classeur</button><div id="msgSynchro"></div></section>';
     contenu.innerHTML = h;
     var b = document.getElementById("synchro");
-    if (b) b.onclick = function () { S.charger().then(function () { bandeau(); vueAccueil(); message("msgSynchro", S.etat.erreur || "Classeur relu.", S.etat.erreur ? "erreur" : "ok"); }); };
+    if (b) b.onclick = function () { S.charger().then(function () { bandeau(); vueAccueil(); message("msgSynchro", S.etat.horsLigne ? "Pas de connexion : rien n'a été relu ni envoyé." : (S.etat.erreur || "Classeur relu."), S.etat.erreur || S.etat.horsLigne ? "erreur" : "ok"); }); };
   }
   function chiffre(lib, v) { return '<div class="chiffre"><div class="lib">' + esc(lib) + '</div><div class="val">' + fmt(v || 0) + "</div></div>"; }
 
@@ -532,28 +545,75 @@
 
   // ---------- Accès ----------
   function vueReglages() {
+    var cx = S.connexion();
     var h = '<section class="carte"><h2>Accès à l\'appli</h2>';
-    if (S.modeEssai()) h += '<div class="message info">Mode essai : aucune adresse de script n\'est configurée dans js/config.js. Les données restent sur cet appareil. Voir le guide LISEZMOI.md.</div>';
-    h += '<label>Clé d\'accès (saisie ou lecture, donnée par le gestionnaire financier)</label><input id="r_cle" type="password" autocomplete="off">' +
-      '<button class="principal" id="r_ok">Enregistrer la clé sur cet appareil</button><div id="msgR"></div></section>';
+    h += '<p class="petit">À remplir une fois sur chaque appareil. Le nom, l\'adresse et la clé restent sur cet appareil ; ils ne sont pas dans l\'appli publiée.</p>';
+    if (S.modeEssai()) h += '<div class="message info">Mode essai : aucun classeur n\'est branché. Les saisies restent sur cet appareil et ne partiront jamais vers un classeur.</div>';
+    h += '<label>Nom de l\'église (imprimé sur le procès-verbal, le registre et les états)</label><input id="r_nom" value="' + esc(cx.nom) + '" placeholder="Ex. : Église … de …">' +
+      '<label>Adresse de l\'application web Google (finit par /exec)</label><input id="r_url" inputmode="url" autocomplete="off" value="' + esc(cx.url) + '" placeholder="https://script.google.com/macros/s/…/exec">' +
+      '<label>Clé d\'accès (saisie ou lecture, donnée par le gestionnaire financier)</label><input id="r_cle" type="password" autocomplete="off" placeholder="' + (S.aUneCle() ? "Clé déjà enregistrée : laisser vide pour la garder" : "") + '">' +
+      '<button class="principal" id="r_ok">Enregistrer sur cet appareil</button>' +
+      (S.modeEssai() ? "" : '<button class="secondaire" id="r_essai">Débrancher le classeur et revenir au mode essai</button>') + '<div id="msgR"></div></section>';
+    var nbEssais = S.essaisPresents();
+    if (nbEssais) h += '<section class="carte"><div class="message info">Cet appareil garde encore ' + nbEssais + ' saisie(s) faites en mode essai. Elles ne sont jamais envoyées au classeur de l\'église et n\'apparaissent pas dans ses chiffres.</div><button class="secondaire" id="r_essais">Effacer les essais de cet appareil</button></section>';
     contenu.innerHTML = h;
+    var apres = null;
+    try { apres = sessionStorage.getItem("compta_eglise_msg_acces"); sessionStorage.removeItem("compta_eglise_msg_acces"); } catch (e) {}
+    if (apres) message("msgR", S.modeEssai() ? apres : (S.etat.erreur ? "Classeur non joint : " + S.etat.erreur : S.etat.horsLigne ? apres + " Pas de connexion : la clé sera vérifiée au retour du réseau." : apres + (S.etat.role === "saisie" ? " Clé de saisie acceptée." : S.etat.role === "lecture" ? " Clé de lecture acceptée." : "")), S.etat.erreur ? "erreur" : "ok");
+    function recharger(texte) { try { sessionStorage.setItem("compta_eglise_msg_acces", texte); } catch (e) {} location.hash = "#reglages"; location.reload(); }
+    var be = document.getElementById("r_essais");
+    if (be) be.onclick = function () { if (window.confirm("Effacer les saisies d'essai gardées sur cet appareil ? Le classeur de l'église n'est pas touché.")) { S.effacerEssais(); vueReglages(); message("msgR", "Essais effacés de cet appareil.", "ok"); } };
+    var bq = document.getElementById("r_essai");
+    if (bq) bq.onclick = function () {
+      if (S.etat.enAttente && !window.confirm(S.etat.enAttente + " saisie(s) de ce classeur ne sont pas encore envoyées. Elles resteront gardées pour ce classeur et partiront quand vous le rebrancherez. Continuer ?")) return;
+      S.enregistrerConnexion(val("r_nom"), "", ""); recharger("Classeur débranché : cet appareil est en mode essai.");
+    };
     document.getElementById("r_ok").onclick = function () {
-      S.definirCle(val("r_cle"));
-      S.charger().then(function () {
-        bandeau();
-        message("msgR", S.etat.erreur ? S.etat.erreur : (S.etat.role === "saisie" ? "Clé de saisie acceptée." : "Clé de lecture acceptée."), S.etat.erreur ? "erreur" : "ok");
-      });
+      var url = val("r_url").trim();
+      if (url !== cx.url && S.etat.enAttente && !window.confirm(S.etat.enAttente + " saisie(s) du classeur actuel ne sont pas encore envoyées. Elles resteront gardées pour ce classeur-là et ne partiront jamais vers le nouveau. Continuer ?")) return;
+      var err = S.enregistrerConnexion(val("r_nom"), url, val("r_cle"));
+      if (err) { message("msgR", err, "erreur"); return; }
+      recharger(url ? "Enregistré sur cet appareil." : "Nom enregistré. Mode essai : aucun classeur branché.");
     };
   }
 
   var VUES = { accueil: vueAccueil, ouverture: vueOuverture, billetage: vueBilletage, controle: vueControle, depenses: vueDepenses, banque: vueBanque, salaires: vueSalaires, dons: vueDons, journal: vueJournal, etats: vueEtats, reglages: vueReglages };
 
+  // Installation (PWA) et mises à jour
+  function brancherServiceWorker() {
+    if (!("serviceWorker" in navigator) || location.protocol === "file:") return;
+    // On ne recharge la page que si la personne a demandé la mise à jour :
+    // à la première installation, le service worker prend la main sans
+    // recharger, pour ne pas effacer une saisie en cours.
+    var rechargee = false, majDemandee = false;
+    navigator.serviceWorker.addEventListener("controllerchange", function () { if (majDemandee && !rechargee) { rechargee = true; location.reload(); } });
+    navigator.serviceWorker.register("sw.js").then(function (reg) {
+      function proposer(w) {
+        var b = document.getElementById("bandeau");
+        var div = document.createElement("div");
+        div.className = "maj";
+        div.innerHTML = 'Nouvelle version de l\'appli disponible. <button id="maj_ok">Mettre à jour</button>';
+        b.appendChild(div);
+        document.getElementById("maj_ok").onclick = function () { majDemandee = true; w.postMessage("activer"); };
+      }
+      if (reg.waiting && navigator.serviceWorker.controller) proposer(reg.waiting);
+      reg.addEventListener("updatefound", function () {
+        var w = reg.installing;
+        w.addEventListener("statechange", function () { if (w.state === "installed" && navigator.serviceWorker.controller) proposer(w); });
+      });
+      setInterval(function () { reg.update(); }, 60 * 60 * 1000);
+    }).catch(function () {});
+  }
+
   // Démarrage
+  brancherServiceWorker();
   menu();
   contenu.innerHTML = '<section class="carte"><p>Chargement…</p></section>';
   S.charger().then(function () {
     bandeau();
-    if (!S.modeEssai() && !S.aUneCle()) aller("reglages"); else aller("accueil");
+    if (!S.modeEssai() && !S.aUneCle()) aller("reglages"); else aller((location.hash || "").slice(1) || "accueil");
   });
-  window.addEventListener("online", function () { S.synchroniser().then(bandeau); });
+  window.addEventListener("online", function () { S.charger().then(function () { bandeau(); if (ecranActuel === "accueil") vueAccueil(); }); });
+  window.addEventListener("hashchange", function () { var e = (location.hash || "").slice(1); if (e && e !== ecranActuel && VUES[e]) aller(e); });
+  window.addEventListener("offline", function () { bandeau(); if (ecranActuel === "accueil") vueAccueil(); });
 })();

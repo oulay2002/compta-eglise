@@ -19,14 +19,18 @@ Une seule personne saisit (clé de saisie) ; l'équipe consulte (clé de lecture
 | `js/compta.js` | Moteur comptable (écritures, soldes, états) |
 | `js/stockage.js` | Lecture et envoi vers Google Sheets, file d'attente hors connexion |
 | `js/app.js` | Les écrans |
-| `js/config.js` | Adresse du script Google et nom de l'église |
+| `js/config.js` | Nom affiché de l'appli (commun à toutes les églises) |
 | `apps-script/Code.gs` | Script à coller dans le Google Sheets |
+| `manifest.webmanifest`, `sw.js`, `icons/` | Installation sur téléphone ou ordinateur et fonctionnement hors connexion |
 | `tests/test-compta.js` | Tests du moteur comptable |
+| `tests/test-file-attente.js` | Tests de la file d'attente hors connexion |
+| `tests/test-classeurs-separes.js` | Tests : essais et classeurs tenus à part |
+| `tests/test-code-google.js` | Tests du script Google avec un faux classeur, dans plusieurs fuseaux horaires |
 
 ## 1. Essayer tout de suite, sans rien installer
 
-Double-cliquez sur `index.html`. Tant que `js/config.js` ne contient pas d'adresse de
-script, l'appli est en **mode essai** : tout reste dans le navigateur de cet ordinateur.
+Ouvrez l'appli. Tant qu'aucune adresse de script n'est entrée dans l'écran **Accès**,
+l'appli est en **mode essai** : tout reste dans le navigateur de cet appareil.
 Utile pour tester, pas pour la vraie comptabilité.
 
 ## 2. Créer le classeur Google de l'église
@@ -42,13 +46,26 @@ Utile pour tester, pas pour la vraie comptabilité.
 5. **Déployer > Nouveau déploiement** > type **Application Web** :
    - Exécuter en tant que : **Moi** (le compte de l'église) ;
    - Qui a accès : **Tout le monde** (l'appli doit pouvoir appeler le script ; les clés protègent les données).
-6. Copiez l'adresse de l'application Web (elle finit par `/exec`) et collez-la dans `js/config.js` :
+6. Copiez l'adresse de l'application Web. Elle a la forme
+   `https://script.google.com/macros/s/…/exec` ; l'appli refuse toute autre forme.
+   Ne la collez pas dans le code : chaque église garde la sienne.
+7. Sur **chaque appareil** (celui de la personne qui saisit, puis ceux de l'équipe),
+   ouvrez l'appli, écran **Accès**, et entrez une seule fois :
+   - le nom de l'église (il est imprimé sur le procès-verbal, le registre et les états) ;
+   - l'adresse copiée à l'étape 6 ;
+   - la clé de saisie (personne qui saisit) ou la clé de lecture (équipe).
 
-```js
-window.CONFIG = { urlScript: "https://script.google.com/macros/s/…/exec", nomEglise: "Nom de l'église" };
-```
+   Puis **Enregistrer sur cet appareil**. L'appli relit le classeur et dit si la clé est acceptée.
 
-7. Ouvrez l'appli, écran **Accès**, entrez la clé de saisie (ou de lecture sur les autres appareils).
+### Mettre à jour le script (quand une nouvelle version de `Code.gs` est fournie)
+
+1. Dans le Google Sheets : **Extensions > Apps Script**, effacez l'ancien code, collez le nouveau `Code.gs`, enregistrez.
+2. Choisissez la fonction `installer` et cliquez **Exécuter** (sans danger : rien n'est effacé ; Google peut redemander l'autorisation).
+3. **Déployer > Gérer les déploiements** > crayon (Modifier) > Version : **Nouvelle version** > **Déployer**.
+   L'adresse `/exec` reste la même : rien à changer dans l'appli.
+
+Une autre église qui veut l'appli fait les étapes 1 à 7 avec son propre classeur :
+la même adresse de l'appli sert à toutes, chacune avec son classeur et ses clés.
 
 Ne partagez jamais le classeur en « Toute personne disposant du lien ». Les clés ne doivent
 pas être écrites dans le code ni envoyées dans un groupe WhatsApp.
@@ -85,6 +102,32 @@ git commit -m "Mise à jour"
 git push
 ```
 
+**À chaque mise à jour publiée**, augmentez aussi la version en haut de `sw.js`
+(par exemple `2027.01.1` devient `2027.01.2`). Les téléphones où l'appli est installée
+affichent alors « Nouvelle version de l'appli disponible » ; un appui sur
+« Mettre à jour » charge la nouvelle version et efface l'ancienne copie.
+Même si on oublie, l'appli en ligne charge toujours la dernière version : la copie
+gardée sur le téléphone ne sert que sans connexion.
+
+## 3 bis. Installer l'appli sur le téléphone ou l'ordinateur
+
+- **Android (Chrome)** : ouvrir l'adresse de l'appli, menu ⋮ > « Installer l'application »
+  (ou « Ajouter à l'écran d'accueil »).
+- **iPhone (Safari)** : bouton Partager > « Sur l'écran d'accueil ».
+- **Ordinateur (Chrome ou Edge)** : icône d'installation à droite de la barre d'adresse.
+
+Sans connexion, l'appli s'ouvre quand même. Les soldes affichés sont alors marqués
+« Hors connexion : chiffres du … , peut-être pas à jour ». Une saisie faite hors
+connexion est gardée sur l'appareil et envoyée au classeur au retour du réseau,
+une seule fois (le script ignore une saisie déjà reçue). Ne videz pas les données
+du navigateur tant que le bandeau signale des saisies gardées sur l'appareil.
+
+Les saisies faites en mode essai, et celles de chaque classeur, restent à part :
+après un branchement ou un changement d'adresse dans l'écran « Accès », elles ne partent
+jamais vers un autre classeur et ne se mélangent pas à ses chiffres. Une saisie pas encore
+envoyée reste gardée pour son propre classeur. L'écran « Accès » signale les essais et
+propose de les effacer.
+
 ## 4. Utilisation
 
 1. **Ouverture** : nom, exercice 2027, taux de quote-part (12 %), arrondi, liste des soutiens de fin de mois, liste des pasteurs salariés, taux CNPS ; puis soldes de caisse, banque et épargne au 31 décembre 2026.
@@ -111,4 +154,13 @@ en plus de l'historique des versions de Google Sheets.
 
 ```powershell
 node tests/test-compta.js
+```
+```powershell
+node tests/test-file-attente.js
+```
+```powershell
+node tests/test-classeurs-separes.js
+```
+```powershell
+node tests/test-code-google.js
 ```

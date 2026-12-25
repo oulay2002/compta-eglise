@@ -1,10 +1,12 @@
 /*
- * Réglages de l'appli. Après avoir installé le script Google (voir LISEZMOI.md),
- * collez ici l'adresse de l'application web qu'il vous donne.
- * Laisser vide : l'appli fonctionne en mode essai, avec les données gardées
- * seulement sur cet appareil.
+ * Réglages communs à toutes les églises. Le nom de l'église, l'adresse du script
+ * Google et la clé ne se mettent pas ici : chaque église les entre dans l'écran
+ * « Accès » de l'appli, une fois par appareil.
  */
 window.CONFIG = {
+  // Nom affiché en titre, dans l'onglet et pour l'appli installée.
+  nomAppli: "Comptabilité Église",
+  // Laisser vide (réservé à une église qui publie sa propre copie).
   urlScript: "",
-  nomEglise: "Église"
+  nomEglise: ""
 };

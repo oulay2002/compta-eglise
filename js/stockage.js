@@ -3,9 +3,32 @@
  * locale quand internet coupe. Sans adresse de script, mode essai local.
  */
 (function () {
-  var CLE_CACHE = "compta_eglise_cache_v1";
-  var CLE_FILE = "compta_eglise_file_v1";
-  var CLE_ACCES = "compta_eglise_cle_v1";
+  // Chaque église entre elle-même, une fois par appareil (écran Accès), le nom de
+  // l'église, l'adresse de son script Google et sa clé. Rien de cela n'est dans le
+  // code publié.
+  // Les données du mode essai et celles de chaque classeur sont rangées sous des
+  // noms différents : un essai, ou les saisies d'un classeur, ne partent jamais
+  // vers un autre classeur et ne se mélangent pas à ses chiffres. Changer
+  // d'adresse recharge la page avec les noms du nouveau classeur.
+  var CLE_CONNEXION = "compta_eglise_connexion_v2";
+  var FORME_URL = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{20,}\/exec$/;
+  var ESSAI = { cache: "compta_eglise_cache_v1", file: "compta_eglise_file_v1", acces: "compta_eglise_cle_v1", synchro: "compta_eglise_synchro_v1", role: "compta_eglise_role_v1" };
+  function empreinte(t) { var h = 5381; for (var i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; return h.toString(36); }
+  function lireConnexion() { try { var v = localStorage.getItem(CLE_CONNEXION); return v ? JSON.parse(v) : {}; } catch (e) { return {}; } }
+  function nomsPour(url) {
+    if (!url) return ESSAI;
+    var pre = "compta_eglise_v2_" + empreinte(String(url)) + "_";
+    return { cache: pre + "cache", file: pre + "file", acces: pre + "cle", synchro: pre + "synchro", role: pre + "role" };
+  }
+  var CONNEXION = lireConnexion();
+  var URL_SCRIPT = CONNEXION.url || (window.CONFIG && window.CONFIG.urlScript) || "";
+  var NOMS = nomsPour(URL_SCRIPT);
+  var CLE_CACHE = NOMS.cache;
+  var CLE_FILE = NOMS.file;
+  var CLE_ACCES = NOMS.acces;
+  var CLE_SYNCHRO = NOMS.synchro;
+  var CLE_ROLE = NOMS.role;
+  var envoiEnCours = null;
 
   function lireLocal(cle, defaut) {
     try { var v = localStorage.getItem(cle); return v ? JSON.parse(v) : defaut; } catch (e) { return defaut; }
@@ -13,10 +36,15 @@
   function ecrireLocal(cle, v) { localStorage.setItem(cle, JSON.stringify(v)); }
 
   var etat = {
-    ecritures: [], operations: [], role: null, enAttente: 0, derniereSynchro: null, erreur: null
+    ecritures: [], operations: [], role: null, enAttente: 0,
+    derniereSynchro: lireLocal(CLE_SYNCHRO, null), erreur: null, aJour: false, horsLigne: false
   };
+  function noterSynchro() { etat.derniereSynchro = new Date().toISOString(); etat.aJour = true; ecrireLocal(CLE_SYNCHRO, etat.derniereSynchro); }
 
-  function modeEssai() { return !window.CONFIG.urlScript; }
+  // Coupure réseau (fetch échoue) ou erreur renvoyée par le script ?
+  function estCoupure(err) { return (typeof navigator !== "undefined" && navigator.onLine === false) || (err && err.name === "TypeError"); }
+
+  function modeEssai() { return !URL_SCRIPT; }
 
   function normaliser(e) {
     ["debit", "credit", "id", "ref", "type", "mode", "categorie", "nature", "annule"].forEach(function (k) {
@@ -53,7 +81,7 @@
   function appel(corps) {
     var cle = lireLocal(CLE_ACCES, "");
     corps.cle = cle;
-    return fetch(window.CONFIG.urlScript, {
+    return fetch(URL_SCRIPT, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify(corps)
@@ -66,22 +94,24 @@
       etat.role = "saisie";
       etat.ecritures = local.Ecritures.map(normaliser);
       etat.operations = local.Operations.map(normaliserOp);
-      etat.enAttente = 0;
+      etat.enAttente = 0; etat.aJour = true;
       return Promise.resolve(etat);
     }
     return appel({ action: "lire" }).then(function (rep) {
       if (!rep.ok) throw new Error(rep.erreur || "Erreur du script");
-      etat.role = rep.role; etat.erreur = null;
+      etat.role = rep.role; etat.erreur = null; etat.horsLigne = false;
       ecrireLocal(CLE_CACHE, rep.donnees);
       fusionner(rep.donnees);
-      etat.derniereSynchro = new Date();
+      noterSynchro();
       return synchroniser().then(function () { return etat; });
     }).catch(function (err) {
-      etat.erreur = err.message || String(err);
+      etat.horsLigne = estCoupure(err);
+      etat.erreur = etat.horsLigne ? null : (err.message || String(err));
+      etat.aJour = false;
       fusionner(lireLocal(CLE_CACHE, { Ecritures: [], Operations: [] }));
-      if (!etat.role) etat.role = lireLocal("compta_eglise_role_v1", null);
+      if (!etat.role) etat.role = lireLocal(CLE_ROLE, null);
       return etat;
-    }).then(function (r) { if (etat.role) ecrireLocal("compta_eglise_role_v1", etat.role); return r; });
+    }).then(function (r) { if (etat.role) ecrireLocal(CLE_ROLE, etat.role); return r; });
   }
 
   // operation = { id, date, type, donnees }, ecritures = [ ... ]
@@ -105,29 +135,62 @@
     return synchroniser();
   }
 
-  // Envoie la file d'attente, lot par lot. Un lot déjà reçu est ignoré par le script.
+  // Envoie la file d'attente, lot par lot, un seul envoi à la fois.
+  // Un lot reçu deux fois est ignoré par le script (identifiants), et un lot
+  // n'est retiré de la file que par son propre identifiant : rien n'est perdu.
+  function idLot(lot) { return lot[0] && lot[0].lignes && lot[0].lignes[0] && lot[0].lignes[0].id; } // identifiant de l'opération
+
   function synchroniser() {
     if (modeEssai()) return Promise.resolve(true);
+    if (envoiEnCours) return envoiEnCours;
+    envoiEnCours = envoyerSuivant().then(function (r) { envoiEnCours = null; return r; }, function (e) { envoiEnCours = null; throw e; });
+    return envoiEnCours;
+  }
+
+  function envoyerSuivant() {
     var file = lireLocal(CLE_FILE, []);
     if (!file.length) { etat.enAttente = 0; return Promise.resolve(true); }
-    var lot = file[0];
-    return appel({ action: "ajouter", lots: lot }).then(function (rep) {
+    var lot = file[0], id = idLot(lot);
+    var envoi = lot.map(function (l) { return { feuille: l.feuille, lignes: l.lignes }; });
+    return appel({ action: "ajouter", lots: envoi }).then(function (rep) {
       if (!rep.ok) throw new Error(rep.erreur || "Erreur du script");
       var cache = lireLocal(CLE_CACHE, { Ecritures: [], Operations: [] });
-      lot.forEach(function (l) { cache[l.feuille] = (cache[l.feuille] || []).concat(l.lignes); });
+      envoi.forEach(function (l) { cache[l.feuille] = (cache[l.feuille] || []).concat(l.lignes); });
       ecrireLocal(CLE_CACHE, cache);
-      file.shift(); ecrireLocal(CLE_FILE, file);
-      etat.enAttente = file.length; etat.erreur = null; etat.derniereSynchro = new Date();
-      return synchroniser();
+      var reste = lireLocal(CLE_FILE, []).filter(function (x) { return idLot(x) !== id; });
+      ecrireLocal(CLE_FILE, reste);
+      etat.enAttente = reste.length; etat.erreur = null; etat.horsLigne = false; noterSynchro();
+      return envoyerSuivant();
     }).catch(function (err) {
-      etat.erreur = "Hors connexion ou erreur : " + (err.message || err) + ". La saisie est gardée sur l'appareil et sera envoyée plus tard.";
+      etat.horsLigne = estCoupure(err);
+      etat.erreur = etat.horsLigne ? null : "Envoi refusé ou en erreur : " + (err.message || err) + ". La saisie est gardée sur l'appareil.";
       etat.enAttente = lireLocal(CLE_FILE, []).length;
+      etat.aJour = false;
       return false;
     });
   }
 
-  function definirCle(cle) { ecrireLocal(CLE_ACCES, cle); localStorage.removeItem("compta_eglise_role_v1"); }
+  // Nom de l'église, adresse du script et clé, gardés sur cet appareil.
+  // Renvoie un message d'erreur, ou "" si tout est enregistré (la page doit alors être rechargée).
+  function enregistrerConnexion(nom, url, cle) {
+    nom = String(nom || "").trim(); url = String(url || "").trim(); cle = String(cle || "").trim();
+    if (url && !FORME_URL.test(url)) return "Adresse refusée : elle doit avoir la forme https://script.google.com/macros/s/…/exec (copiez-la depuis Déployer > Gérer les déploiements, dans le script Google).";
+    if (url && !cle && !lireLocal(nomsPour(url).acces, "")) return "Entrez aussi la clé d'accès (saisie ou lecture).";
+    localStorage.setItem(CLE_CONNEXION, JSON.stringify({ nom: nom, url: url }));
+    if (url && cle) { var n = nomsPour(url); ecrireLocal(n.acces, cle); localStorage.removeItem(n.role); }
+    return "";
+  }
+  function connexion() { return { nom: CONNEXION.nom || "", url: URL_SCRIPT }; }
+  function definirCle(cle) { ecrireLocal(CLE_ACCES, cle); localStorage.removeItem(CLE_ROLE); }
   function aUneCle() { return !!lireLocal(CLE_ACCES, ""); }
+
+  // Saisies d'essai restées sur cet appareil alors que l'appli est branchée au vrai classeur.
+  function essaisPresents() {
+    if (modeEssai()) return 0;
+    var c = lireLocal(ESSAI.cache, null);
+    return c ? (c.Operations || []).length : 0;
+  }
+  function effacerEssais() { [ESSAI.cache, ESSAI.file, ESSAI.synchro, ESSAI.role].forEach(function (k) { localStorage.removeItem(k); }); }
 
   function exporterSauvegarde() {
     return JSON.stringify({ exporte_le: new Date().toISOString(), Ecritures: etat.ecritures, Operations: etat.operations }, null, 1);
@@ -135,6 +198,8 @@
 
   window.STOCKAGE = {
     etat: etat, charger: charger, enregistrer: enregistrer, synchroniser: synchroniser,
-    definirCle: definirCle, aUneCle: aUneCle, modeEssai: modeEssai, exporterSauvegarde: exporterSauvegarde
+    definirCle: definirCle, aUneCle: aUneCle, modeEssai: modeEssai, exporterSauvegarde: exporterSauvegarde,
+    essaisPresents: essaisPresents, effacerEssais: effacerEssais,
+    enregistrerConnexion: enregistrerConnexion, connexion: connexion
   };
 })();
