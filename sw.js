@@ -16,9 +16,11 @@ var FICHIERS = [
   "./js/compta.js",
   "./js/stockage.js",
   "./js/app.js",
-  "./icons/icon-192.png",
-  "./icons/icon-512.png",
-  "./icons/apple-touch-icon.png"
+  "./icons/calc-icon-192.png",
+  "./icons/calc-icon-512.png",
+  "./icons/calc-apple-touch-icon.png",
+  "./icons/calc-icon-maskable-512.png",
+  "./icons/calc-favicon-32.png"
 ];
 
 self.addEventListener("install", function (e) {
