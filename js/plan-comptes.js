@@ -73,8 +73,8 @@
       { code: "BUREAU",  libelle: "Fournitures de bureau (encre…)", compte: "6055", modes: ["dimanche", "fonctionnement"] },
       // ELEC (605E) : remplacé par SODECI et CIE ; gardé pour lire les saisies passées.
       { code: "ELEC",    libelle: "Électricité et eau (CIE, SODECI)", compte: "605E", modes: ["fonctionnement"], masque: true },
-      { code: "EAU",     libelle: "SODECI (eau)", compte: "6051", modes: ["fonctionnement"] },
-      { code: "ELECT",   libelle: "CIE (électricité)", compte: "6052", modes: ["fonctionnement"] },
+      { code: "EAU",     libelle: "SODECI (eau)", compte: "6051", modes: ["dimanche", "fonctionnement"] },
+      { code: "ELECT",   libelle: "CIE (électricité)", compte: "6052", modes: ["dimanche", "fonctionnement"] },
       { code: "TRANSP",  libelle: "Transport et déplacements", compte: "6181", modes: ["dimanche", "fonctionnement"] },
       { code: "RECEPT",  libelle: "Réceptions et accueil", compte: "6383", modes: ["dimanche", "fonctionnement"] },
       { code: "MISSION", libelle: "Missions et évangélisation", compte: "6384", modes: ["dimanche", "fonctionnement"] },
