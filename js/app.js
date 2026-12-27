@@ -5,7 +5,7 @@
   var ecranActuel = "accueil";
   // Version du code réellement chargé sur cet appareil (la même que VERSION dans sw.js, vérifié par
   // les tests) : un appareil resté sur une ancienne copie affiche donc l'ancien numéro.
-  var VERSION_APPLI = "2027.01.19";
+  var VERSION_APPLI = "2027.01.20";
 
   // ---------- Outils ----------
   function esc(s) { return String(s === undefined || s === null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -608,16 +608,18 @@
     P.coupures.pieces.forEach(function (v) { lignes.push({ cle: "p" + v, lib: v + " F" }); });
     lignes.push({ total: true });
     var nbCases = (P.coupures.billets.length + P.coupures.pieces.length) * 2, rang = 0;
-    var h = '<div class="billetage-grille" style="grid-template-rows:repeat(' + lignes.length + ',auto)">';
+    // Cellules d'en-tête : classe « tete » (et non « entete », déjà prise par la barre du haut de l'appli :
+    // la grille en recevait les marges, la position collante et la disparition à l'impression).
+    var h = '<div class="grille-defile"><div class="billetage-grille" style="grid-template-rows:repeat(' + lignes.length + ',auto)">';
     h += lignes.map(function (l) {
-      if (l.entete) return '<div class="cel entete">Coupure</div>';
-      if (l.section) return '<div class="cel section">' + l.section + "</div>";
-      if (l.total) return '<div class="cel total">Total</div>';
-      return '<div class="cel">' + l.lib + "</div>";
+      if (l.entete) return '<div class="cel c1 tete">Coupure</div>';
+      if (l.section) return '<div class="cel c1 section">' + l.section + "</div>";
+      if (l.total) return '<div class="cel c1 total">Total</div>';
+      return '<div class="cel c1">' + l.lib + "</div>";
     }).join("");
     ["offrande", "dime"].forEach(function (bloc) {
       h += lignes.map(function (l) {
-        if (l.entete) return '<div class="cel entete n">' + (bloc === "dime" ? "Dîme" : "Offrande") + " (nombre)</div>";
+        if (l.entete) return '<div class="cel tete n"><span>' + (bloc === "dime" ? "Dîme" : "Offrande") + '</span><small>(nombre)</small></div>';
         if (l.section) return '<div class="cel section"></div>';
         if (l.total) return '<div class="cel total n" id="' + prefixe + (bloc === "dime" ? "_td" : "_to") + '">0 F</div>';
         rang++;
@@ -625,7 +627,7 @@
         return '<div class="cel n"><input inputmode="numeric" autocomplete="off" enterkeyhint="' + (rang === nbCases ? "done" : "next") + '" aria-label="' + (bloc === "dime" ? "Dîme" : "Offrande") + " : " + esc(l.lib) + '" data-bloc="' + bloc + '" data-cle="' + l.cle + '" class="' + prefixe + '" value="' + esc(v) + '"' + (lectureSeule ? " disabled" : "") + "></div>";
       }).join("");
     });
-    return h + "</div>";
+    return h + "</div></div>";
   }
   function lireGrille(prefixe) {
     var d = { offrande: {}, dime: {} };

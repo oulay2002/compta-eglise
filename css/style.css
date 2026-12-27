@@ -40,11 +40,18 @@ table { width: 100%; border-collapse: collapse; font-size: .92rem; }
 th, td { padding: 6px 8px; border-bottom: 1px solid var(--ligne); text-align: left; vertical-align: top; }
 td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 tr.total td { font-weight: 600; border-top: 2px solid var(--accent); }
-.billetage-grille { display: grid; grid-auto-flow: column; grid-template-columns: minmax(0, 1fr) auto auto; font-size: .92rem; }
-.billetage-grille .cel { padding: 6px 8px; border-bottom: 1px solid var(--ligne); display: flex; align-items: center; min-height: 34px; }
-.billetage-grille .cel.n { justify-content: flex-end; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.billetage-grille .entete, .billetage-grille .section, .billetage-grille .total { font-weight: 600; }
-.billetage-grille input { width: 90px; text-align: right; }
+/* Grille du billetage : la colonne des coupures prend la place de son texte le plus long (jamais coupé),
+   les deux colonnes de nombres se partagent le reste. Si la police est très grande sur un petit écran,
+   la grille défile de côté au lieu de couper un texte. */
+.grille-defile { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.billetage-grille { display: grid; grid-auto-flow: column; grid-template-columns: max-content minmax(min-content, 1fr) minmax(min-content, 1fr); font-size: .92rem; }
+.billetage-grille .cel { padding: 6px 8px; border-bottom: 1px solid var(--ligne); display: flex; align-items: center; min-height: 34px; white-space: nowrap; }
+.billetage-grille .cel.n { justify-content: flex-end; font-variant-numeric: tabular-nums; }
+.billetage-grille .tete, .billetage-grille .section, .billetage-grille .total { font-weight: 600; }
+.billetage-grille .tete { background: var(--doux-bg); }
+.billetage-grille .tete.n { flex-direction: column; align-items: flex-end; justify-content: center; line-height: 1.15; }
+.billetage-grille .tete small { font-weight: 400; color: var(--texte-doux); font-size: .8em; }
+.billetage-grille input { width: 100%; max-width: 90px; min-width: 3.2em; text-align: right; }
 .chiffres { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
 .chiffre { background: var(--doux-bg); border-radius: 8px; padding: 12px; }
 .chiffre .val { font-size: 1.3rem; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -72,8 +79,9 @@ tr.total td { font-weight: 600; border-top: 2px solid var(--accent); }
   body { font-size: 15px; }
   /* Menu en grille : toutes les commandes visibles et lisibles, sans défilement de côté */
   .entete { position: static; padding-bottom: 8px; }
-  .menu { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; overflow: visible; padding-bottom: 4px; }
-  .menu button { background: #fff; color: var(--primaire); border: 2px solid #fff; border-radius: 8px; padding: 10px 4px; font-size: 1rem; font-weight: 600; white-space: normal; line-height: 1.2; min-height: 48px; }
+  /* Les colonnes se comptent en em : avec une grande police système, le menu passe tout seul à 2 colonnes au lieu de déborder. */
+  .menu { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.6em, 1fr)); gap: 6px; overflow: visible; padding-bottom: 4px; }
+  .menu button { background: #fff; color: var(--primaire); border: 2px solid #fff; border-radius: 8px; padding: 10px 4px; min-width: 0; overflow-wrap: break-word; hyphens: auto; font-size: 1rem; font-weight: 600; white-space: normal; line-height: 1.2; min-height: 48px; }
   .menu button.actif { background: #f5c542; border-color: #f5c542; color: #1f2a37; }
   .entete h1 { font-size: 1rem; }
   main { padding: 10px; }
@@ -81,7 +89,6 @@ tr.total td { font-weight: 600; border-top: 2px solid var(--accent); }
   .carte table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
   th, td { padding: 6px; }
   .carte td:first-child { white-space: nowrap; }
-  .billetage-grille input { width: 72px; }
   .billetage-grille .cel { padding: 6px 5px; }
   .chiffres { grid-template-columns: 1fr 1fr; }
   .chiffre .val { font-size: 1.05rem; }
@@ -91,7 +98,7 @@ tr.total td { font-weight: 600; border-top: 2px solid var(--accent); }
 }
 
 @media (max-width: 360px) {
-  .menu { grid-template-columns: repeat(2, 1fr); }
+  .menu { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media print {
@@ -201,3 +208,7 @@ table.balance td.n, table.grand-livre td.n { white-space: nowrap; }
 details.sous-bloc { margin: 12px 0; }
 details.sous-bloc > summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
 .pied { text-align: center; color: #667; font-size: .85rem; padding: 18px 12px 28px; }
+.billetage-grille .total.n, .billetage-grille .tete.n span { font-size: .88em; }
+/* Quand la grille défile de côté, la colonne des coupures reste visible. */
+.billetage-grille .c1 { position: sticky; left: 0; background: var(--carte); z-index: 1; }
+.billetage-grille .c1.tete { background: var(--doux-bg); }
