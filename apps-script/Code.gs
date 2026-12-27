@@ -150,7 +150,7 @@ function lireSansReserves() {
     var a = 0, b = 0;
     while (a < deb.length && b < cre.length) {
       var m = Math.min(deb[a][1], cre[b][1]);
-      ecritures.push({ id: "RES-" + d + "-" + deb[a][0] + "-" + cre[b][0], date: d, libelle: "Opérations réservées (salaires et soutiens, non affichés avec cette clé)",
+      ecritures.push({ id: "RES-" + d + "-" + deb[a][0] + "-" + cre[b][0], date: d, libelle: "Salaires et soutiens (détail non affiché)",
         debit: deb[a][0], credit: cre[b][0], montant: m, ref: "RESERVE", type: "reserve",
         mode: "", categorie: "", beneficiaire: "", piece: "", nature: "", annule: "", saisi_le: "" });
       deb[a][1] -= m; cre[b][1] -= m;
