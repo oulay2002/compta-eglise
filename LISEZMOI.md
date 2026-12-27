@@ -209,3 +209,14 @@ Dans Paramètres : la liste des assurances (nom, montant par personne, durée qu
 - L'écriture va au journal, au grand livre, à la balance, au compte de résultat et au bilan, et s'annule par contre-passation comme les autres.
 - **Modèles** de fin d'exercice : charge à payer (408), son paiement, charge constatée d'avance (476), produit constaté d'avance (477), reclassement. Chaque modèle explique le débit et le crédit choisis. Comptes 408, 476, 477 : plan SYSCOHADA révisé, classe 4. Pas de modèle d'amortissement (registre des immobilisations à faire d'abord).
 - Le script (version du dossier des clés) refuse l'écriture libre à la clé adjoint. Une écriture libre sur un compte de salaires, de cotisations ou de soutiens reste cachée aux clés de lecture et adjoint.
+
+## Mode sans Internet (2027.01.18)
+
+Pour une église qui n'a pas Internet au quotidien. Internet n'est nécessaire qu'une fois, pour ouvrir l'appli et l'installer sur l'écran d'accueil.
+
+- Écran **Accès** > « Tenir la comptabilité sans Internet sur cet appareil ». La vraie comptabilité est gardée sur cet appareil seul, sans classeur Google. Elle est rangée à part : les saisies du mode essai ne sont pas reprises, et « Effacer les essais » n'y touche pas.
+- **Sauvegarde** (écran Accès, ou Journal) : un fichier `.json` à copier sur un autre appareil (téléphone d'un membre de l'équipe, ordinateur, clé USB, Bluetooth ou partage à proximité). Il contient les noms des personnes payées et les montants des salaires : à garder en lieu sûr. L'appli rappelle de refaire une sauvegarde quand la dernière date de plus de 7 jours et que des saisies ont suivi.
+- **Recharger une sauvegarde** (écran Accès, mode sans Internet) : le fichier est contrôlé avant toute écriture ; un fichier abîmé ou étranger est refusé sans rien écrire. Un résumé est montré, puis une confirmation est demandée. Rien n'est remplacé : seules les opérations absentes de l'appareil sont ajoutées, donc recharger deux fois le même fichier n'ajoute rien.
+- **Protection** : l'appli demande au navigateur de ne pas effacer ses données quand l'appareil manque de place ; le navigateur peut refuser, et vider les données de Chrome efface tout. La sauvegarde copiée ailleurs reste la seule vraie protection.
+- **Quitter le mode sans Internet** n'efface rien : les données restent sur l'appareil et reviennent si l'on choisit de nouveau ce mode.
+- Passer plus tard à un classeur Google : pas encore prévu. Les données tenues sans Internet ne partent pas vers un classeur branché ensuite.

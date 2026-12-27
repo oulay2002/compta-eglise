@@ -187,15 +187,67 @@
   function bandeau() {
     var t = [];
     if (S.modeEssai()) t.push('<span class="alerte">Mode essai : données gardées seulement sur cet appareil</span>');
+    else if (S.modeLocal()) { t.push("Sans Internet : la comptabilité est gardée seulement sur cet appareil"); var rs = rappelSauvegarde(); if (rs) t.push('<span class="alerte">' + esc(rs) + "</span>"); }
     else t.push(S.etat.role === "saisie" ? "Accès : saisie" : S.etat.role === "adjoint" ? "Accès : adjoint (sans les salaires)" : S.etat.role === "lecture" ? "Accès : lecture seule (sans les salaires)" : "Accès : aucune clé");
     if (S.etat.refuses) t.push('<span class="alerte">' + S.etat.refuses + " saisie(s) refusée(s) par cette clé, gardée(s) sur l'appareil : elles partiront avec la clé de saisie</span>");
     var coupe = !navigator.onLine || S.etat.horsLigne;
-    if (!S.modeEssai() && (!S.etat.aJour || coupe)) t.push('<span class="alerte">' + (coupe ? "Hors connexion" : "Classeur pas relu") + " : chiffres " + (S.etat.derniereSynchro ? "du " + dateHeure(S.etat.derniereSynchro) : "jamais relus") + ", peut-être pas à jour</span>");
+    if (avecClasseur() && (!S.etat.aJour || coupe)) t.push('<span class="alerte">' + (coupe ? "Hors connexion" : "Classeur pas relu") + " : chiffres " + (S.etat.derniereSynchro ? "du " + dateHeure(S.etat.derniereSynchro) : "jamais relus") + ", peut-être pas à jour</span>");
     if (S.etat.enAttente) t.push('<span class="alerte">' + S.etat.enAttente + " saisie(s) gardée(s) sur l'appareil, envoi " + (coupe ? "au retour du réseau" : "à refaire") + "</span>");
     if (S.etat.erreur) t.push('<span class="alerte">' + esc(S.etat.erreur) + "</span>");
     document.getElementById("bandeau").innerHTML = t.join(" ");
     var titre = window.CONFIG.nomAppli || "Comptabilité Église";
     document.getElementById("titre").textContent = titre; document.title = titre; afficherLogo();
+  }
+
+  function avecClasseur() { return !S.modeEssai() && !S.modeLocal(); }
+
+  // ---------- Sauvegardes (surtout pour le mode sans Internet) ----------
+  var JOURS_RAPPEL = 7;
+  function joursDepuis(iso) { return Math.floor((Date.now() - new Date(iso).getTime()) / 86400000); }
+  // Texte du rappel, ou "" si la dernière sauvegarde est récente ou s'il n'y a rien à sauvegarder.
+  function rappelSauvegarde() {
+    var nb = S.etat.operations.length; if (!nb) return "";
+    var d = S.derniereSauvegarde();
+    if (!d) return "Aucune sauvegarde de cette comptabilité : faites-en une (écran Accès) et copiez-la sur un autre appareil.";
+    var j = joursDepuis(d.le), nouv = nb - (d.operations || 0);
+    if (j >= JOURS_RAPPEL && nouv > 0) return "Dernière sauvegarde il y a " + j + " jours, " + nouv + " opération(s) saisie(s) depuis : refaites une sauvegarde.";
+    return "";
+  }
+  function fichierSauvegarde() { return "sauvegarde-comptabilite-" + aujourdhui() + ".json"; }
+  var AVERT_SAUVEGARDE = "Ce fichier contient toute la comptabilité, y compris les noms des personnes payées et les montants des salaires et des soutiens. Gardez-le sur un appareil sûr et ne l'envoyez qu'à une personne de confiance.";
+  function faireSauvegarde() {
+    if (!window.confirm(AVERT_SAUVEGARDE + "\n\nTélécharger la sauvegarde ?")) return false;
+    telecharger(fichierSauvegarde(), S.exporterSauvegarde(), "application/json");
+    S.noterSauvegarde(); bandeau(); return true;
+  }
+  // Partage vers un autre appareil sans Internet (Bluetooth, Partage à proximité…) quand le téléphone le permet.
+  function fichierPartageable() {
+    try {
+      var f = new File([S.exporterSauvegarde()], fichierSauvegarde(), { type: "application/json" });
+      return navigator.canShare && navigator.share && navigator.canShare({ files: [f] }) ? f : null;
+    } catch (e) { return null; }
+  }
+  function partagerSauvegarde(idMsg) {
+    if (!window.confirm(AVERT_SAUVEGARDE + "\n\nEnvoyer la sauvegarde ?")) return;
+    var f = fichierPartageable(); if (!f) { message(idMsg, "Ce téléphone ne permet pas l'envoi direct : téléchargez la sauvegarde, puis envoyez le fichier depuis le dossier Téléchargements.", "erreur"); return; }
+    navigator.share({ files: [f], title: "Sauvegarde de la comptabilité" }).then(function () { S.noterSauvegarde(); bandeau(); message(idMsg, "Sauvegarde envoyée. Vérifiez qu'elle est bien arrivée sur l'autre appareil.", "ok"); })
+      .catch(function (e) { if (e && e.name === "AbortError") return; message(idMsg, "Envoi impossible : " + (e && e.message || e), "erreur"); });
+  }
+  function carteSauvegarde(idPre) {
+    var d = S.derniereSauvegarde(), rs = rappelSauvegarde();
+    return '<section class="carte"><h2>Sauvegarde</h2>' +
+      '<p class="petit">' + (d ? "Dernière sauvegarde : " + dateHeure(d.le) + " (" + (d.operations || 0) + " opération(s))." : "Aucune sauvegarde faite depuis cet appareil.") + "</p>" +
+      (rs ? '<div class="message erreur">' + esc(rs) + "</div>" : "") +
+      '<p class="petit">Sans Internet, tout est sur cet appareil : s\'il est perdu, volé ou en panne, tout est perdu. Faites une sauvegarde au moins chaque semaine et copiez-la sur un autre appareil (téléphone d\'un membre de l\'équipe, ordinateur, clé USB). ' + esc(AVERT_SAUVEGARDE) + "</p>" +
+      '<button class="principal" id="' + idPre + '_sauv">Télécharger une sauvegarde</button>' +
+      (fichierPartageable() ? '<button class="secondaire" id="' + idPre + '_part">Envoyer la sauvegarde vers un autre appareil</button>' : "") +
+      '<div id="' + idPre + '_msg"></div></section>';
+  }
+  function brancherCarteSauvegarde(idPre, apres) {
+    var b = document.getElementById(idPre + "_sauv");
+    if (b) b.onclick = function () { if (faireSauvegarde()) { if (apres) apres(); message(idPre + "_msg", "Sauvegarde téléchargée. Copiez maintenant le fichier sur un autre appareil.", "ok"); } };
+    var p = document.getElementById(idPre + "_part");
+    if (p) p.onclick = function () { partagerSauvegarde(idPre + "_msg"); };
   }
 
   function aller(ecran) {
@@ -211,7 +263,7 @@
     var s = C.soldes(S.etat.ecritures);
     var mois = aujourdhui().slice(0, 7);
     var r = C.recapMensuel(S.etat.ecritures, mois);
-    var titreSoldes = S.modeEssai() ? "Soldes (mode essai, cet appareil)" : (S.etat.aJour && navigator.onLine ? "Soldes à jour" : "Soldes au dernier relevé" + (S.etat.derniereSynchro ? " du " + dateHeure(S.etat.derniereSynchro) : "") + " : pas à jour");
+    var titreSoldes = S.modeEssai() ? "Soldes (mode essai, cet appareil)" : S.modeLocal() ? "Soldes (sans Internet, cet appareil)" : (S.etat.aJour && navigator.onLine ? "Soldes à jour" : "Soldes au dernier relevé" + (S.etat.derniereSynchro ? " du " + dateHeure(S.etat.derniereSynchro) : "") + " : pas à jour");
     var h = '<section class="carte"><h2>' + titreSoldes + '</h2><div class="chiffres">' +
       chiffre("Caisse", s["571"]) + chiffre("Banque", s["5211"]) + chiffre("Épargne", s["521E"]) + (compteAPart().actif ? chiffre(compteAPart().nom, s["5381"]) : "") +
       chiffre("Dû à la CNPS", -(s["431"] || 0)) + chiffre("ITS dû aux impôts", -(s["447"] || 0)) + "</div>" + tableauPoches() + "</section>";
@@ -222,8 +274,10 @@
       (Number(an) < Number(p0.annee) ? " L'exercice " + esc(p0.annee) + " n'a pas encore commencé : ce cumul porte sur " + an + "." : "") + "</p></section>";
     if (!operations("ouverture").length) h += '<section class="carte"><div class="message info">Pour commencer : écran « Paramètres » (taux de la quote-part, soutiens, salariés), puis écran « Ouverture » (soldes de caisse, de banque et d\'épargne au 31 décembre).</div></section>';
     if (S.modeEssai()) h += '<section class="carte"><div class="message info">Mode essai. Pour brancher le classeur Google de votre église, ouvrez l\'écran « Accès ».</div></section>';
-    if (!S.modeEssai()) h += '<section class="carte"><button class="secondaire" id="synchro">Envoyer les saisies en attente et relire le classeur</button><div id="msgSynchro"></div></section>';
+    if (S.modeLocal() && rappelSauvegarde()) h += carteSauvegarde("a");
+    if (avecClasseur()) h += '<section class="carte"><button class="secondaire" id="synchro">Envoyer les saisies en attente et relire le classeur</button><div id="msgSynchro"></div></section>';
     contenu.innerHTML = h;
+    brancherCarteSauvegarde("a", vueAccueil);
     var b = document.getElementById("synchro");
     if (b) b.onclick = function () { S.charger().then(function () { bandeau(); vueAccueil(); message("msgSynchro", S.etat.horsLigne ? "Pas de connexion : rien n'a été relu ni envoyé." : (S.etat.erreur || "Classeur relu."), S.etat.erreur || S.etat.horsLigne ? "erreur" : "ok"); }); };
   }
@@ -1174,7 +1228,7 @@
       });
       document.getElementById("j_print").onclick = function () { window.print(); };
       document.getElementById("j_csv").onclick = function () { telecharger("journal-" + m + ".csv", csvJournal(l), "text/csv"); };
-      document.getElementById("j_sauv").onclick = function () { telecharger("sauvegarde-comptabilite-" + aujourdhui() + ".json", S.exporterSauvegarde(), "application/json"); };
+      document.getElementById("j_sauv").onclick = function () { faireSauvegarde(); };
     }
     document.getElementById("j_mois").onchange = lister;
     brancherEcritureLibre(lister);
@@ -1406,17 +1460,32 @@
     var h = '<section class="carte"><h2>Accès à l\'appli</h2>';
     h += '<p class="petit">À remplir une fois sur chaque appareil. Le nom, l\'adresse et la clé restent sur cet appareil ; ils ne sont pas dans l\'appli publiée.</p>';
     if (S.modeEssai()) h += '<div class="message info">Mode essai : aucun classeur n\'est branché. Les saisies restent sur cet appareil et ne partiront jamais vers un classeur.</div>';
+    if (S.modeLocal()) h += '<div class="message info">Sans Internet : la vraie comptabilité est tenue sur cet appareil seul. Aucun classeur n\'est branché.</div>';
     h += '<label>Nom de l\'église (imprimé sur le procès-verbal, le registre et les états)</label><input id="r_nom" value="' + esc(cx.nom) + '" placeholder="Ex. : Église … de …">' +
+      (S.modeLocal() ? '<details class="sous-bloc"><summary>Brancher plutôt un classeur Google</summary>' : "") +
       '<label>Adresse de l\'application web Google (finit par /exec)</label><input id="r_url" inputmode="url" autocomplete="off" value="' + esc(cx.url) + '" placeholder="https://script.google.com/macros/s/…/exec">' +
       '<label>Clé d\'accès (saisie, adjoint ou lecture, donnée par le gestionnaire financier)</label><input id="r_cle" type="password" autocomplete="off" placeholder="' + (S.aUneCle() ? "Clé déjà enregistrée : laisser vide pour la garder" : "") + '">' +
+      (S.modeLocal() ? "</details>" : "") +
       '<button class="principal" id="r_ok">Enregistrer sur cet appareil</button>' +
-      (S.modeEssai() ? "" : '<button class="secondaire" id="r_essai">Débrancher le classeur et revenir au mode essai</button>') + '<div id="msgR"></div></section>';
+      (!avecClasseur() ? "" : '<button class="secondaire" id="r_essai">Débrancher le classeur et revenir au mode essai</button>') + '<div id="msgR"></div></section>';
+    if (S.modeLocal()) {
+      h += carteSauvegarde("r");
+      h += '<section class="carte"><h2>Recharger une sauvegarde</h2><p class="petit">Pour retrouver la comptabilité sur un nouvel appareil, ou après une panne. Rien n\'est remplacé ni effacé : seules les opérations absentes de cet appareil sont ajoutées, et recharger deux fois le même fichier n\'ajoute rien.</p>' +
+        '<label>Fichier de sauvegarde (.json)</label><input type="file" id="r_fichier" accept=".json,application/json"><div id="r_resume"></div><div id="msgF"></div></section>';
+      h += '<section class="carte"><h2>Protection des données</h2><div id="r_protege" class="petit">…</div>' +
+        '<button class="secondaire" id="r_quitter">Quitter le mode sans Internet</button><div id="msgQ"></div></section>';
+    } else {
+      var nbLoc = S.donneesSansInternet();
+      h += '<section class="carte"><h2>Sans Internet</h2><p class="petit">Pour une église sans Internet : la vraie comptabilité est tenue sur cet appareil seul, sans classeur Google. Internet n\'est nécessaire qu\'une fois, pour installer l\'appli. Les saisies du mode essai ne sont pas reprises.</p>' +
+        (nbLoc ? '<div class="message info">Cet appareil garde déjà ' + nbLoc + ' opération(s) tenue(s) sans Internet : elles reviendront.</div>' : "") +
+        '<button class="secondaire" id="r_local">Tenir la comptabilité sans Internet sur cet appareil</button></section>';
+    }
     var nbEssais = S.essaisPresents();
     if (nbEssais) h += '<section class="carte"><div class="message info">Cet appareil garde encore ' + nbEssais + ' saisie(s) faites en mode essai. Elles ne sont jamais envoyées au classeur de l\'église et n\'apparaissent pas dans ses chiffres.</div><button class="secondaire" id="r_essais">Effacer les essais de cet appareil</button></section>';
     contenu.innerHTML = h;
     var apres = null;
     try { apres = sessionStorage.getItem("compta_eglise_msg_acces"); sessionStorage.removeItem("compta_eglise_msg_acces"); } catch (e) {}
-    if (apres) message("msgR", S.modeEssai() ? apres : (S.etat.erreur ? "Classeur non joint : " + S.etat.erreur : S.etat.horsLigne ? apres + " Pas de connexion : la clé sera vérifiée au retour du réseau." : apres + (S.etat.role === "saisie" ? " Clé de saisie acceptée." : S.etat.role === "lecture" ? " Clé de lecture acceptée." : "")), S.etat.erreur ? "erreur" : "ok");
+    if (apres) message("msgR", !avecClasseur() ? apres : (S.etat.erreur ? "Classeur non joint : " + S.etat.erreur : S.etat.horsLigne ? apres + " Pas de connexion : la clé sera vérifiée au retour du réseau." : apres + (S.etat.role === "saisie" ? " Clé de saisie acceptée." : S.etat.role === "lecture" ? " Clé de lecture acceptée." : "")), S.etat.erreur ? "erreur" : "ok");
     function recharger(texte) { try { sessionStorage.setItem("compta_eglise_msg_acces", texte); } catch (e) {} location.hash = "#reglages"; location.reload(); }
     var be = document.getElementById("r_essais");
     if (be) be.onclick = function () { if (window.confirm("Effacer les saisies d'essai gardées sur cet appareil ? Le classeur de l'église n'est pas touché.")) { S.effacerEssais(); vueReglages(); message("msgR", "Essais effacés de cet appareil.", "ok"); } };
@@ -1425,8 +1494,59 @@
       if (S.etat.enAttente && !window.confirm(S.etat.enAttente + " saisie(s) de ce classeur ne sont pas encore envoyées. Elles resteront gardées pour ce classeur et partiront quand vous le rebrancherez. Continuer ?")) return;
       S.enregistrerConnexion(val("r_nom"), "", ""); recharger("Classeur débranché : cet appareil est en mode essai.");
     };
+    var bl = document.getElementById("r_local");
+    if (bl) bl.onclick = function () {
+      var t = "Tenir la comptabilité sans Internet sur cet appareil ?\n\nTout sera gardé seulement ici : il faudra faire une sauvegarde chaque semaine et la copier sur un autre appareil.";
+      if (avecClasseur() && S.etat.enAttente) t += "\n\n" + S.etat.enAttente + " saisie(s) du classeur ne sont pas encore envoyées : elles resteront gardées pour ce classeur.";
+      if (!window.confirm(t)) return;
+      S.passerSansInternet(val("r_nom"));
+      S.protegerStockage().then(function () { recharger("Mode sans Internet : la comptabilité est gardée sur cet appareil. Pensez aux sauvegardes."); }, function () { recharger("Mode sans Internet."); });
+    };
+    var bqt = document.getElementById("r_quitter");
+    if (bqt) bqt.onclick = function () {
+      if (!window.confirm("Quitter le mode sans Internet ?\n\nRien n'est effacé : les " + S.etat.operations.length + " opération(s) restent sur cet appareil et reviendront si vous choisissez de nouveau « sans Internet ». L'appli repasse en mode essai.")) return;
+      S.quitterSansInternet(val("r_nom")); recharger("Mode sans Internet quitté. Les données sans Internet restent gardées sur cet appareil.");
+    };
+    var zp = document.getElementById("r_protege");
+    if (zp) S.stockageProtege().then(function (ok) {
+      zp.innerHTML = ok ? "Le navigateur a promis de ne pas effacer ces données quand l'appareil manque de place." :
+        "Le navigateur n'a pas promis de garder ces données : il peut les effacer si l'appareil manque de place, ou si quelqu'un vide les données de Chrome. Installez l'appli sur l'écran d'accueil et ne videz pas les données du navigateur. La sauvegarde copiée sur un autre appareil reste la seule vraie protection.";
+    });
+    var fi = document.getElementById("r_fichier");
+    if (fi) fi.onchange = function () {
+      var f = fi.files && fi.files[0]; document.getElementById("r_resume").innerHTML = ""; document.getElementById("msgF").innerHTML = "";
+      if (!f) return;
+      var lec = new FileReader();
+      lec.onerror = function () { message("msgF", "Fichier illisible.", "erreur"); };
+      lec.onload = function () {
+        var a = S.analyserSauvegarde(String(lec.result || ""));
+        if (a.erreur) { message("msgF", a.erreur, "erreur"); fi.value = ""; return; }
+        var r = a.resume, nomIci = (S.connexion().nom || "").trim();
+        var t = '<div class="message info"><strong>Ce que contient le fichier</strong><br>' +
+          (r.nom ? "Église : " + esc(r.nom) + "<br>" : "") + (r.exporteLe ? "Sauvegarde du " + dateHeure(r.exporteLe) + "<br>" : "") +
+          r.operations + " opération(s), " + r.ecritures + " écriture(s)" + (r.du ? ", du " + dateFr(r.du) + " au " + dateFr(r.au) : "") + "<br>" +
+          "À ajouter sur cet appareil : " + r.nouvellesOperations + " opération(s), " + r.nouvellesEcritures + " écriture(s)</div>";
+        var av = [];
+        if (r.mode === "essai") av.push("Cette sauvegarde a été faite en mode essai : ce sont peut-être des chiffres d'essai.");
+        if (r.nom && nomIci && r.nom.trim().toLowerCase() !== nomIci.toLowerCase()) av.push("Le nom d'église du fichier (" + r.nom + ") n'est pas celui de cet appareil (" + nomIci + ").");
+        if (r.dejaSurAppareil && r.nouvellesOperations) av.push("Cet appareil a déjà " + r.dejaSurAppareil + " opération(s) : celles du fichier s'y ajouteront. Si le fichier vient d'une autre église ou d'un autre appareil qui tenait une autre caisse, n'ajoutez pas.");
+        if (av.length) t += '<div class="message erreur">' + av.map(esc).join("<br>") + "</div>";
+        if (!r.nouvellesOperations && !r.nouvellesEcritures) { t += '<div class="message ok">Tout ce que contient ce fichier est déjà sur cet appareil : rien à ajouter.</div>'; document.getElementById("r_resume").innerHTML = t; fi.value = ""; return; }
+        t += '<button class="principal" id="r_ajout">Ajouter ces données à cet appareil</button> <button class="secondaire" id="r_annul">Annuler</button>';
+        document.getElementById("r_resume").innerHTML = t;
+        document.getElementById("r_annul").onclick = function () { document.getElementById("r_resume").innerHTML = ""; fi.value = ""; };
+        document.getElementById("r_ajout").onclick = function () {
+          if (!window.confirm("Ajouter " + r.nouvellesOperations + " opération(s) et " + r.nouvellesEcritures + " écriture(s) à cet appareil ?")) return;
+          try { var n = a.appliquer(); bandeau(); document.getElementById("r_resume").innerHTML = ""; fi.value = ""; message("msgF", n.operations + " opération(s) et " + n.ecritures + " écriture(s) ajoutées. Vérifiez les soldes sur l'écran d'accueil.", "ok"); }
+          catch (e) { message("msgF", e.message, "erreur"); }
+        };
+      };
+      lec.readAsText(f);
+    };
+    brancherCarteSauvegarde("r", vueReglages);
     document.getElementById("r_ok").onclick = function () {
       var url = val("r_url").trim();
+      if (url && S.modeLocal() && !window.confirm("Brancher un classeur Google ? Les " + S.etat.operations.length + " opération(s) tenues sans Internet resteront sur cet appareil et ne partiront pas vers le classeur. Faites d'abord une sauvegarde.")) return;
       if (url !== cx.url && S.etat.enAttente && !window.confirm(S.etat.enAttente + " saisie(s) du classeur actuel ne sont pas encore envoyées. Elles resteront gardées pour ce classeur-là et ne partiront jamais vers le nouveau. Continuer ?")) return;
       var err = S.enregistrerConnexion(val("r_nom"), url, val("r_cle"));
       if (err) { message("msgR", err, "erreur"); return; }
