@@ -110,6 +110,12 @@
       if (!prec) throw new Error("Précisez la dépense « Autre ».");
       lib = (c.libelleJournal || c.libelle) + " : " + prec + (d.beneficiaire && String(d.beneficiaire).trim() !== prec ? " – " + d.beneficiaire : "");
     } else lib = c.libelle + (d.beneficiaire ? " – " + d.beneficiaire : "");
+    // Période payée (assurances) : seulement dans le libellé, jamais dans le montant.
+    if (c.periode && d.assurNom) lib += " – " + d.assurNom;
+    if (c.periode && d.periode) {
+      var deb = String(d.periodeDebut || "");
+      lib += " – paiement " + String(d.periode).toLowerCase() + (/^\d{4}-\d{2}-\d{2}$/.test(deb) ? " à partir du " + deb.slice(8, 10) + "/" + deb.slice(5, 7) + "/" + deb.slice(0, 4) : "");
+    }
     return [ligne(d.date, lib, c.compte, tresor, d.montant, d.id, { type: "depense", mode: d.mode, categorie: c.code, piece: d.piece || "", beneficiaire: d.beneficiaire || "" })];
   }
 
@@ -184,6 +190,23 @@
     return ecritures.filter(function (e) { return e.ref === ref && e.type !== "annulation"; }).map(function (e) {
       return ligne(date, "Annulation : " + e.libelle + (motif ? " (" + motif + ")" : ""), e.credit, e.debit, e.montant, ref, { type: "annulation", annule: e.id, mode: e.mode || "", categorie: e.categorie || "" });
     });
+  }
+
+  // Soldes du compte à part (5381) par poche. La poche de chaque écriture est notée dans
+  // donnees.poches de son opération ({ id d'écriture: nom de poche }) ; sans note : poche "" (sans poche).
+  // Les opérations annulées sont écartées en entier : la somme des poches égale toujours le solde du compte.
+  function soldesPoches(ecritures, operations) {
+    var poche = {}, annulees = {}, r = {};
+    (operations || []).forEach(function (o) { var p = o && o.donnees && o.donnees.poches; if (p) Object.keys(p).forEach(function (id) { poche[id] = p[id]; }); });
+    ecritures.forEach(function (e) { if (e.type === "annulation") annulees[e.ref] = true; });
+    ecritures.forEach(function (e) {
+      if (e.type === "annulation" || annulees[e.ref]) return;
+      var sens = e.debit === "5381" ? 1 : e.credit === "5381" ? -1 : 0;
+      if (!sens) return;
+      var p = poche[e.id] || "";
+      r[p] = (r[p] || 0) + sens * e.montant;
+    });
+    return r;
   }
 
   function operationAnnulee(ecritures, ref) {
@@ -288,7 +311,7 @@
     calculSalaire: calculSalaire, ecrituresSalaire: ecrituresSalaire, ecrituresAnnulation: ecrituresAnnulation,
     operationAnnulee: operationAnnulee, soldes: soldes, compteDeResultat: compteDeResultat, bilan: bilan,
     fluxTresorerie: fluxTresorerie, recapMensuel: recapMensuel, verifierEquilibre: verifierEquilibre,
-    libelleCompte: libelleCompte, MOUVEMENTS: MOUVEMENTS, categorie: categorie
+    libelleCompte: libelleCompte, MOUVEMENTS: MOUVEMENTS, soldesPoches: soldesPoches, categorie: categorie
   };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else root.COMPTA = API;

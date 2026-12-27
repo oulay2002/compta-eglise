@@ -42,6 +42,12 @@
     // Le nom enregistré dans Paramètres (dans le classeur, le même pour tous les appareils)
     // passe avant celui de l'écran Accès ; un nom vide ne remplace rien.
     if (p) Object.keys(p).forEach(function (k) { if (!(k === "nomEglise" && !String(p[k] || "").trim())) r[k] = p[k]; });
+    // Réglages ajoutés en 2027.01.12 : si le dernier enregistrement vient d'un appareil encore à l'ancienne
+    // version (qui ne les connaît pas), on garde ceux de l'enregistrement précédent au lieu de les perdre.
+    ["compteAPartNom", "compteAPartPoches", "assurancesListe", "assurancesDroits"].forEach(function (k) {
+      if (p && p[k] !== undefined) return;
+      S.etat.operations.forEach(function (o) { if (o.type === "parametres" && o.donnees && o.donnees[k] !== undefined) r[k] = o.donnees[k]; });
+    });
     r.compteAPartNom = String(r.compteAPartNom || "").trim();
     if (P.comptes["5381"]) P.comptes["5381"].libelle = r.compteAPartNom || "Compte à part (fonds mis de côté)";
     return r;
@@ -53,6 +59,72 @@
     var utilise = S.etat.ecritures.some(function (e) { return e.debit === "5381" || e.credit === "5381"; });
     return { actif: !!nom || utilise || s !== 0, nom: nom || "Compte à part" };
   }
+  // Assurances (Paramètres) : liste « nom ; montant par personne ; durée », cases cochées sur chaque salarié ; durée en mois.
+  var DUREES = [["mois", "mois", 1], ["trimestre", "trimestre", 3], ["semestre", "semestre", 6], ["an", "an", 12]];
+  function moisDuree(d) { var x = DUREES.filter(function (y) { return y[0] === d; })[0]; return x ? x[2] : 0; }
+  // Totaux : montant par pasteur × nombre de pasteurs cochés, regroupés par durée (jamais deux durées additionnées).
+  function totauxAssurances(liste, nbCoches) {
+    var parDuree = {}, sans = 0;
+    liste.forEach(function (a) {
+      var m = Math.round(Number(a[1]) || 0), n = nbCoches(a[0]); if (!m) return;
+      if (!moisDuree(a[2])) { sans++; return; }
+      var g = parDuree[a[2]] = parDuree[a[2]] || { lignes: [], total: 0 };
+      g.lignes.push([a[0], m, n]); g.total += m * n;
+    });
+    var h = DUREES.filter(function (d) { return parDuree[d[0]]; }).map(function (d) {
+      var g = parDuree[d[0]];
+      return '<table class="assur-tot"><tr><th colspan="2">Montants par ' + d[1] + "</th></tr>" + g.lignes.map(function (x) { return "<tr><td>" + esc(x[0]) + " : " + fmt(x[1]) + " × " + x[2] + " personne" + (x[2] > 1 ? "s" : "") + '</td><td class="n">' + fmt(x[1] * x[2]) + "</td></tr>"; }).join("") +
+        '<tr class="total"><td>Total par ' + d[1] + '</td><td class="n">' + fmt(g.total) + "</td></tr></table>";
+    }).join("");
+    if (sans) h += '<p class="petit">' + sans + " assurance(s) sans durée : non comptée(s).</p>";
+    return h;
+  }
+  // Montant d'une période (en mois) pour une assurance ("" = toutes), d'après Paramètres.
+  function montantAssurances(nom, mois) {
+    var p = parametres(), coches = {}, total = 0, sansDuree = 0, pasteurs = 0;
+    lignesListe(p.assurancesDroits).forEach(function (x) { String(x[1] || "").split("|").forEach(function (a) { a = a.trim().toLowerCase(); if (a) coches[a] = (coches[a] || 0) + 1; }); });
+    lignesListe(p.assurancesListe).forEach(function (a) {
+      if (nom && a[0].toLowerCase() !== nom.toLowerCase()) return;
+      var m = Math.round(Number(a[1]) || 0), md = moisDuree(a[2]), n = coches[a[0].toLowerCase()] || 0; if (!m || !n) return;
+      if (!md) { sansDuree++; return; }
+      total += m * n * mois / md; pasteurs += n;
+    });
+    return { total: Math.round(total), pasteurs: pasteurs, sansDuree: sansDuree };
+  }
+
+  // Poches du compte à part (Paramètres, une par ligne) et leurs soldes.
+  function pochesListe() {
+    var vues = {};
+    return String(parametres().compteAPartPoches || "").split(/\n/).map(function (x) { return x.trim().replace(/\s+/g, " "); }).filter(function (x) {
+      if (!x || vues[x.toLowerCase()]) return false; vues[x.toLowerCase()] = true; return true;
+    });
+  }
+  function soldesPoches() { return C.soldesPoches(S.etat.ecritures, S.etat.operations); }
+  function libPoche(p) { return p ? p : "Sans poche"; }
+  // Tableau « Microfinance par poche » : chaque poche, « Sans poche » s'il reste quelque chose, et le total.
+  function tableauPoches() {
+    var ap = compteAPart(), noms = pochesListe(), sp = soldesPoches();
+    Object.keys(sp).forEach(function (k) { if (k && noms.indexOf(k) < 0 && sp[k] !== 0) noms.push(k); });
+    if (!ap.actif || !noms.length) return "";
+    var total = 0;
+    var lignes = noms.map(function (n) { total += sp[n] || 0; return "<tr><td>" + esc(n) + '</td><td class="n">' + fmt(sp[n] || 0) + "</td></tr>"; }).join("");
+    if (sp[""]) { total += sp[""]; lignes += "<tr><td>Sans poche</td><td class=\"n\">" + fmt(sp[""]) + "</td></tr>"; }
+    return '<h3>' + esc(ap.nom) + ' : solde par poche</h3><table class="poches">' + lignes + '<tr class="total"><td>Total « ' + esc(ap.nom) + ' »</td><td class="n">' + fmt(total) + "</td></tr></table>";
+  }
+  // Cases de montant, une par poche (mise de côté, retour, soldes de départ).
+  function champsPoches(classe) {
+    return '<div class="liste-poches">' + pochesListe().map(function (n, i) {
+      return '<div class="ligne-poche"><label for="' + classe + i + '">' + esc(n) + '</label><input id="' + classe + i + '" class="' + classe + '" data-poche="' + esc(n) + '" inputmode="numeric" data-montant placeholder="0"></div>';
+    }).join("") + "</div>";
+  }
+  function lirePoches(classe) {
+    var r = [];
+    Array.prototype.forEach.call(document.querySelectorAll("input." + classe), function (i) {
+      var mt = Math.round(Number(String(i.value).replace(/[\s.]/g, "")) || 0);
+      if (mt > 0) r.push({ poche: i.getAttribute("data-poche"), montant: mt });
+    });
+    return r;
+  }
   function nommerPart(ecr) { var n = compteAPart().nom; ecr.forEach(function (e) { e.libelle = e.libelle.replace("du compte à part", "de « " + n + " »"); }); return ecr; }
   function optionsPayePar(avecBanqueDabord) {
     var o = avecBanqueDabord ? '<option value="banque">Banque</option><option value="caisse">Caisse</option>' : '<option value="caisse">Caisse</option><option value="banque">Banque</option>';
@@ -63,7 +135,7 @@
   function operations(type) { return S.etat.operations.filter(function (o) { return o.type === type; }); }
   function annulee(ref) { return C.operationAnnulee(S.etat.ecritures, ref); }
 
-  function enregistrer(type, date, donnees, ecritures, idMessage, apres) {
+  function enregistrer(type, date, donnees, ecritures, idMessage, apres, suite) {
     var op = { id: donnees.id || C.nouvelId("O"), date: date, type: type, donnees: donnees };
     ecritures.forEach(function (e) { e.ref = op.id; });
     var soldesApres = C.soldes(S.etat.ecritures.concat(ecritures));
@@ -77,7 +149,7 @@
     return S.enregistrer(op, ecritures).then(function () {
       bandeau();
       if (apres) apres();
-      message(idMessage, S.etat.horsLigne && S.etat.enAttente ? "Enregistré sur cet appareil. Pas de connexion : l'envoi au classeur se fera au retour du réseau." : (S.etat.erreur ? S.etat.erreur : "Enregistré."), S.etat.erreur || S.etat.horsLigne ? "info" : "ok");
+      message(idMessage, (S.etat.horsLigne && S.etat.enAttente ? "Enregistré sur cet appareil. Pas de connexion : l'envoi au classeur se fera au retour du réseau." : (S.etat.erreur ? S.etat.erreur : "Enregistré.")) + (suite ? " " + suite() : ""), S.etat.erreur || S.etat.horsLigne ? "info" : "ok");
     }).catch(function (err) { message(idMessage, err.message || String(err), "erreur"); });
   }
 
@@ -126,7 +198,7 @@
     var titreSoldes = S.modeEssai() ? "Soldes (mode essai, cet appareil)" : (S.etat.aJour && navigator.onLine ? "Soldes à jour" : "Soldes au dernier relevé" + (S.etat.derniereSynchro ? " du " + dateHeure(S.etat.derniereSynchro) : "") + " : pas à jour");
     var h = '<section class="carte"><h2>' + titreSoldes + '</h2><div class="chiffres">' +
       chiffre("Caisse", s["571"]) + chiffre("Banque", s["5211"]) + chiffre("Épargne", s["521E"]) + (compteAPart().actif ? chiffre(compteAPart().nom, s["5381"]) : "") +
-      chiffre("Dû à la CNPS", -(s["431"] || 0)) + chiffre("ITS dû aux impôts", -(s["447"] || 0)) + "</div></section>";
+      chiffre("Dû à la CNPS", -(s["431"] || 0)) + chiffre("ITS dû aux impôts", -(s["447"] || 0)) + "</div>" + tableauPoches() + "</section>";
     var an = mois.slice(0, 4), cumul = cumulAnnee(S.etat.ecritures, an), p0 = parametres();
     h += '<section class="carte"><h2>Mois en cours (' + mois + ") et cumul de l'année " + an + "</h2>" +
       tableRecap([[mois, r], ["Cumul de l'année " + an, cumul]], { sansTotal: true, cumul: true }) +
@@ -242,9 +314,14 @@
     h += '<h3>Quote-part</h3><div class="ligne"><div><label>Taux (%)</label><input id="o_taux" type="number" step="0.01" value="' + (p.quotePartTaux * 100) + '"></div>' +
       '<div><label>Arrondi au multiple supérieur de (F)</label><input id="o_arr" type="number" value="' + esc(p.quotePartArrondi) + '"></div></div>';
     h += '<h3>Compte à part</h3><p class="petit">Pour l\'argent de l\'église mis de côté ailleurs qu\'en caisse ou en banque, par exemple dans une microfinance pour payer des assurances à l\'échéance. Il ne contient que l\'argent de l\'église : un salaire ou un soutien déposé sur le compte d\'une personne reste une dépense payée par la caisse. Laissez vide si l\'église n\'en a pas.</p>' +
-      '<div class="ligne"><div><label>Nom du compte à part</label><input id="o_apart" autocomplete="off" placeholder="Ex. : Microfinance" value="' + esc(p.compteAPartNom) + '"></div></div>';
+      '<div class="ligne"><div><label>Nom du compte à part</label><input id="o_apart" autocomplete="off" placeholder="Ex. : Microfinance" value="' + esc(p.compteAPartNom) + '"></div></div>' +
+      '<label for="o_poches">Poches de ce compte (une par ligne, facultatif)</label><textarea id="o_poches" rows="4" placeholder="Ex. :\nAssurances\nEntretien">' + esc(p.compteAPartPoches || "") + '</textarea>' +
+      '<p class="petit">Chaque poche a son solde : ce qui est mis de côté pour elle, moins ce qui a été payé avec. Retirer une poche de la liste ne change rien aux saisies déjà faites.</p>';
     h += '<h3>Soutiens de fin de mois</h3><p class="petit">Une ligne par personne : nom, fonction et montant habituel. Retirer une personne ne change rien aux soutiens déjà enregistrés.</p>' +
       '<div class="liste-lignes"><div class="entetes-liste"><span>Nom</span><span>Fonction</span><span>Montant (F)</span><span></span></div><div id="o_soutiens"></div></div><button class="secondaire" id="o_sout_plus" type="button">+ Ajouter une ligne</button>';
+    h += '<h3>Assurances des pasteurs et salariés</h3><p class="petit">Écrivez chaque assurance une seule fois : son nom, le montant par personne et la durée que ce montant couvre. Sans durée, l\'appli ne calcule rien au paiement.</p>' +
+      '<div class="liste-assur" id="o_assur"></div><button class="secondaire" id="o_assur_plus" type="button">+ Ajouter une assurance</button>' +
+      '<p class="petit">Puis, dans « Salariés de l\'église » ci-dessous, cochez sur la ligne de chaque personne les assurances auxquelles elle a droit.</p><div id="o_assur_tot"></div>';
     h += '<h3>Salariés de l\'église</h3><p class="petit">Une ligne par salarié, pasteur ou autre : nom, fonction (par exemple pasteur principal, gardien, secrétaire) et salaire brut mensuel.</p>' +
       '<div class="liste-lignes"><div class="entetes-liste"><span>Nom</span><span>Fonction</span><span>Salaire brut (F)</span><span></span></div><div id="o_pasteurs"></div></div><button class="secondaire" id="o_past_plus" type="button">+ Ajouter une ligne</button>';
     h += '<h3>Taux CNPS (à confirmer auprès de la CNPS)</h3><div class="ligne">' +
@@ -270,8 +347,8 @@
     function lignePasteur(x) {
       return '<div class="ligne-personne"><input class="lp_nom" aria-label="Nom" placeholder="Nom" value="' + esc(x[0] || "") + '">' +
         '<input class="lp_fct" aria-label="Fonction" placeholder="Fonction (facultatif)" value="' + esc(x[2] || "") + '">' +
-        '<input class="lp_mt" aria-label="Salaire brut" placeholder="Salaire brut (F)" inputmode="numeric" data-montant value="' + esc(x[1] || "") + '">' +
-        '<button class="retirer" type="button" title="Retirer cette ligne" aria-label="Retirer cette ligne">✕</button></div>';
+        '<input class="lp_mt" aria-label="Salaire brut" placeholder="Salaire brut (F)" inputmode="numeric" data-montant value="' + esc(x[1] && x[1] !== "0" ? x[1] : "") + '">' +
+        '<button class="retirer" type="button" title="Retirer cette ligne" aria-label="Retirer cette ligne">✕</button><div class="lp_assur" data-nom-initial="' + esc(x[0] || "") + '"></div></div>';
     }
     function remplir(id, lignes, fabrique, vide) {
       var z = document.getElementById(id);
@@ -279,15 +356,58 @@
     }
     remplir("o_soutiens", lignesListe(p.soutiens), ligneSoutien, ["", "EPOUSES", ""]);
     remplir("o_pasteurs", lignesListe(p.pasteurs), lignePasteur, ["", "", ""]);
-    contenu.addEventListener("click", function (ev) {
+    function ligneAssur(x) {
+      return '<div class="ligne-assur"><input class="la_nom" aria-label="Nom de l\'assurance" placeholder="Nom de l\'assurance" autocomplete="off" value="' + esc(x[0] || "") + '">' +
+        '<input class="la_mt" aria-label="Montant par personne" placeholder="Montant par personne (F)" inputmode="numeric" data-montant value="' + esc(x[1] || "") + '">' +
+        '<select class="la_dur" aria-label="Durée couverte par ce montant"><option value="">Durée ?</option>' + DUREES.map(function (d) { return '<option value="' + d[0] + '"' + (x[2] === d[0] ? " selected" : "") + ">par " + d[1] + "</option>"; }).join("") + "</select>" +
+        '<button class="retirer" type="button" title="Retirer cette assurance" aria-label="Retirer cette assurance">✕</button></div>';
+    }
+    remplir("o_assur", lignesListe(p.assurancesListe), ligneAssur, ["", "", ""]);
+    var droits = {}; // personne (nom enregistré) -> { assurance: true }
+    lignesListe(p.assurancesDroits).forEach(function (x) { droits[x[0]] = {}; String(x[1] || "").split("|").forEach(function (a) { a = a.trim(); if (a) droits[x[0]][a] = true; }); });
+    function assurancesEcrites() {
+      var r = [];
+      document.querySelectorAll("#o_assur .ligne-assur").forEach(function (l) {
+        var n = nettoyer(l.querySelector(".la_nom").value); if (!n || r.some(function (y) { return y[0].toLowerCase() === n.toLowerCase(); })) return;
+        r.push([n, montantDe(l.querySelector(".la_mt").value), l.querySelector(".la_dur").value]);
+      });
+      return r;
+    }
+    // Cases « assurances » sur chaque ligne de salarié ; l'état coché suit la ligne, même si le nom change.
+    function majAssur() {
+      var as = assurancesEcrites(), compte = {};
+      document.querySelectorAll("#o_pasteurs .ligne-personne").forEach(function (l) {
+        var z = l.querySelector(".lp_assur"), etat = {};
+        if (!z) return;
+        if (z.hasAttribute("data-pret")) z.querySelectorAll("input.ld").forEach(function (c) { etat[c.getAttribute("data-a")] = c.checked; });
+        else { etat = droits[z.getAttribute("data-nom-initial")] || {}; z.setAttribute("data-pret", "1"); }
+        var nom = nettoyer(l.querySelector(".lp_nom").value);
+        z.innerHTML = as.length ? '<span class="petit">Assurances :</span> ' + as.map(function (a) {
+          var ok = !!etat[a[0]]; if (ok && nom) compte[a[0]] = (compte[a[0]] || 0) + 1;
+          return '<label class="case-assur"><input type="checkbox" class="ld" data-a="' + esc(a[0]) + '"' + (ok ? " checked" : "") + "> " + esc(a[0]) + "</label>";
+        }).join("") : "";
+      });
+      document.getElementById("o_assur_tot").innerHTML = totauxAssurances(as, function (a) { return compte[a] || 0; });
+    }
+    document.getElementById("o_assur").addEventListener("input", majAssur);
+    document.getElementById("o_assur").addEventListener("change", majAssur);
+    document.getElementById("o_pasteurs").addEventListener("change", majAssur);
+    majAssur();
+    document.getElementById("o_assur_plus").onclick = function () { document.getElementById("o_assur").insertAdjacentHTML("beforeend", ligneAssur(["", "", ""])); var i = document.querySelectorAll("#o_assur .la_nom"); i[i.length - 1].focus(); majAssur(); };
+    if (contenu._retirerLignes) contenu.removeEventListener("click", contenu._retirerLignes);
+    contenu._retirerLignes = function (ev) {
       var b = ev.target;
       if (!b.classList || !b.classList.contains("retirer")) return;
-      var l = b.closest(".ligne-personne"), z = l.parentNode;
-      l.parentNode.removeChild(l);
+      var l = b.closest(".ligne-personne, .ligne-assur"), z = l && l.parentNode;
+      if (!z) return;
+      z.removeChild(l);
+      if (z.id === "o_assur") { if (!z.querySelector(".ligne-assur")) z.insertAdjacentHTML("beforeend", ligneAssur(["", "", ""])); majAssur(); return; }
       if (!z.querySelector(".ligne-personne")) z.insertAdjacentHTML("beforeend", z.id === "o_soutiens" ? ligneSoutien(["", "EPOUSES", ""]) : lignePasteur(["", "", ""]));
-    });
+      if (z.id === "o_pasteurs") majAssur();
+    };
+    contenu.addEventListener("click", contenu._retirerLignes);
     document.getElementById("o_sout_plus").onclick = function () { document.getElementById("o_soutiens").insertAdjacentHTML("beforeend", ligneSoutien(["", "EPOUSES", ""])); var i = document.querySelectorAll("#o_soutiens .ls_nom"); i[i.length - 1].focus(); };
-    document.getElementById("o_past_plus").onclick = function () { document.getElementById("o_pasteurs").insertAdjacentHTML("beforeend", lignePasteur(["", "", ""])); var i = document.querySelectorAll("#o_pasteurs .lp_nom"); i[i.length - 1].focus(); };
+    document.getElementById("o_past_plus").onclick = function () { document.getElementById("o_pasteurs").insertAdjacentHTML("beforeend", lignePasteur(["", "", ""])); majAssur(); var i = document.querySelectorAll("#o_pasteurs .lp_nom"); i[i.length - 1].focus(); };
     function nettoyer(t) { return String(t || "").replace(/[;\n\r]/g, " ").replace(/\s+/g, " ").trim(); }
     function montantDe(t) { return String(t || "").replace(/[\s\u00a0\u202f.]/g, ""); }
     function lireListes() {
@@ -306,15 +426,30 @@
         if (m && !/^\d+$/.test(m)) { err = err || "Salariés : le salaire de " + n + " doit être un nombre."; return; }
         past.push(n + " ; " + (m || "0") + (f ? " ; " + f : ""));
       });
-      return { err: err, soutiens: sout.join("\n"), pasteurs: past.join("\n") };
+      var assur = [], vus = {};
+      document.querySelectorAll("#o_assur .ligne-assur").forEach(function (l) {
+        var n = nettoyer(l.querySelector(".la_nom").value), m = montantDe(l.querySelector(".la_mt").value), du = l.querySelector(".la_dur").value;
+        if (!n && !m) return;
+        if (!n) { err = err || "Assurances : une ligne a un montant mais pas de nom."; return; }
+        if (vus[n.toLowerCase()]) { err = err || "Assurances : « " + n + " » est écrite deux fois."; return; }
+        if (m && !/^\d+$/.test(m)) { err = err || "Assurances : le montant de « " + n + " » doit être un nombre."; return; }
+        vus[n.toLowerCase()] = true; assur.push(n + " ; " + (m || "0") + (du ? " ; " + du : ""));
+      });
+      var noms = assur.map(function (x) { return x.split(" ; ")[0]; }), dr = [];
+      document.querySelectorAll("#o_pasteurs .ligne-personne").forEach(function (l) {
+        var n = nettoyer(l.querySelector(".lp_nom").value); if (!n) return;
+        var a = []; l.querySelectorAll(".lp_assur input.ld").forEach(function (c) { if (c.checked && noms.indexOf(c.getAttribute("data-a")) >= 0) a.push(c.getAttribute("data-a")); });
+        if (a.length) dr.push(n + " ; " + a.join(" | "));
+      });
+      return { err: err, soutiens: sout.join("\n"), pasteurs: past.join("\n"), assurancesListe: assur.join("\n"), assurancesDroits: dr.join("\n") };
     }
     var bp = document.getElementById("o_param");
     if (bp) bp.onclick = function () {
       var listes = lireListes();
       if (listes.err) { message("msgParam", listes.err, "erreur"); return; }
       var d = {
-        nomEglise: val("o_nom"), annee: num("o_annee"), quotePartTaux: Number(val("o_taux")) / 100, quotePartArrondi: num("o_arr"), compteAPartNom: val("o_apart").trim(),
-        soutiens: listes.soutiens, pasteurs: listes.pasteurs,
+        nomEglise: val("o_nom"), annee: num("o_annee"), quotePartTaux: Number(val("o_taux")) / 100, quotePartArrondi: num("o_arr"), compteAPartNom: val("o_apart").trim(), compteAPartPoches: val("o_poches").split(/\n/).map(function (x) { return x.trim(); }).filter(function (x) { return x; }).join("\n"),
+        soutiens: listes.soutiens, pasteurs: listes.pasteurs, assurancesListe: listes.assurancesListe, assurancesDroits: listes.assurancesDroits,
         cnpsRetraiteSalarie: Number(val("o_rs")) / 100, cnpsRetraiteEmployeur: Number(val("o_re")) / 100,
         cnpsPrestationsFamiliales: Number(val("o_pf")) / 100, cnpsMaternite: Number(val("o_mat")) / 100, cnpsAccidentTravail: Number(val("o_at")) / 100
       };
@@ -333,29 +468,43 @@
       h += '<p>Ouverture enregistrée le ' + dateFr(ouv[ouv.length - 1].date) + " : caisse " + fmt(d.caisse) + ", banque " + fmt(d.banque) + ", épargne " + fmt(d.epargne) + (d.apart ? ", " + esc(ap.nom) + " " + fmt(d.apart) : "") + ". Pour la corriger, annulez-la dans le Journal puis saisissez-la de nouveau.</p>";
       // Compte à part créé après l'ouverture : son solde de départ se saisit à part.
       var dejaPart = S.etat.ecritures.some(function (e) { return e.type === "ouverture" && e.debit === "5381" && !annulee(e.ref); });
-      if (ap.actif && !dejaPart && peutSaisir()) h += '<h3>Solde de départ « ' + esc(ap.nom) + ' »</h3><div class="ligne"><div><label>Date</label><input id="o_date_part" type="date" value="' + esc(ouv[ouv.length - 1].date) + '"></div><div><label>' + esc(ap.nom) + ' au 31 décembre (F)</label><input id="o_part" inputmode="numeric" data-montant></div></div><button class="principal" id="o_part_ok">Enregistrer ce solde de départ</button>';
+      if (ap.actif && !dejaPart && peutSaisir()) h += '<h3>Solde de départ « ' + esc(ap.nom) + ' »</h3><div class="ligne"><div><label>Date</label><input id="o_date_part" type="date" value="' + esc(ouv[ouv.length - 1].date) + '"></div>' + (pochesListe().length ? "</div>" + blocPochesOuverture() : '<div><label>' + esc(ap.nom) + ' au 31 décembre (F)</label><input id="o_part" inputmode="numeric" data-montant></div></div>') + '<button class="principal" id="o_part_ok">Enregistrer ce solde de départ</button>';
     } else {
       h += '<div class="ligne"><div><label>Date d\'ouverture</label><input id="o_date" type="date" value="' + p.annee + '-01-01"></div>' +
         '<div><label>Caisse au 31 décembre (F)</label><input id="o_caisse" inputmode="numeric" data-montant></div>' +
         '<div><label>Banque au 31 décembre (F)</label><input id="o_banque" inputmode="numeric" data-montant></div>' +
         '<div><label>Épargne au 31 décembre (F)</label><input id="o_epargne" inputmode="numeric" data-montant></div>' +
-        (ap.actif ? '<div><label>' + esc(ap.nom) + ' au 31 décembre (F)</label><input id="o_part" inputmode="numeric" data-montant></div>' : "") + '</div>';
+        (ap.actif && !pochesListe().length ? '<div><label>' + esc(ap.nom) + ' au 31 décembre (F)</label><input id="o_part" inputmode="numeric" data-montant></div>' : "") + '</div>' +
+        (ap.actif && pochesListe().length ? blocPochesOuverture() : "");
       if (peutSaisir()) h += '<button class="principal" id="o_ouvrir">Enregistrer les soldes de départ</button>';
     }
     h += '<div id="msgOuv"></div></section>';
     contenu.innerHTML = h;
+    function blocPochesOuverture() { return '<h3>' + esc(ap.nom) + ' au 31 décembre, par poche (F)</h3>' + champsPoches("o_pp"); }
+    // Lignes de solde de départ du compte à part : une par poche, ou une seule sans poches.
+    function departPart(date, d) {
+      if (!pochesListe().length) { d.apart = num("o_part"); return nommerPart(C.ecrituresOuverture(date, 0, 0, 0, d.apart)); }
+      var lp = lirePoches("o_pp"), ecr = [];
+      d.poches = {}; d.apartPoches = {}; d.apart = 0;
+      lp.forEach(function (x) {
+        var e = nommerPart(C.ecrituresOuverture(date, 0, 0, 0, x.montant))[0];
+        e.libelle += " – " + x.poche; d.poches[e.id] = x.poche; d.apartPoches[x.poche] = x.montant; d.apart += x.montant; ecr.push(e);
+      });
+      return ecr;
+    }
     var bpart = document.getElementById("o_part_ok");
     if (bpart) bpart.onclick = function () {
-      var mt = num("o_part"), date = val("o_date_part");
-      if (!mt) { message("msgOuv", "Indiquez le solde de départ.", "erreur"); return; }
-      enregistrer("ouverture_part", date, { apart: mt }, nommerPart(C.ecrituresOuverture(date, 0, 0, 0, mt)), "msgOuv", vueOuverture);
+      var date = val("o_date_part"), d = {}, ecr = departPart(date, d);
+      if (!d.apart) { message("msgOuv", "Indiquez le solde de départ.", "erreur"); return; }
+      enregistrer("ouverture_part", date, d, ecr, "msgOuv", vueOuverture);
     };
     var bo = document.getElementById("o_ouvrir");
     if (bo) bo.onclick = function () {
       var date = val("o_date");
       var d = { caisse: num("o_caisse"), banque: num("o_banque"), epargne: num("o_epargne") };
-      if (ap.actif) d.apart = num("o_part");
-      enregistrer("ouverture", date, d, nommerPart(C.ecrituresOuverture(date, d.caisse, d.banque, d.epargne, d.apart)), "msgOuv", vueOuverture);
+      var ecr = nommerPart(C.ecrituresOuverture(date, d.caisse, d.banque, d.epargne, 0));
+      if (ap.actif) ecr = ecr.concat(departPart(date, d));
+      enregistrer("ouverture", date, d, ecr, "msgOuv", vueOuverture);
     };
   }
   function champTaux(id, lib, v) { return '<div><label>' + esc(lib) + '</label><input id="' + id + '" type="number" step="0.01" value="' + Math.round(v * 10000) / 100 + '"></div>'; }
@@ -561,6 +710,37 @@
     formDepense();
   }
 
+  // Choix de la poche quand la dépense est payée par le compte à part.
+  function blocPoche() { return '<div id="d_poche_bloc" hidden><label>Poche</label><select id="d_poche"></select><div class="petit" id="d_poche_reste"></div></div>'; }
+  function brancherPoche() {
+    var sel = document.getElementById("d_moyen"), bloc = document.getElementById("d_poche_bloc"), ps = document.getElementById("d_poche");
+    if (!sel || !bloc) return;
+    function maj() {
+      var noms = pochesListe(), sp = soldesPoches();
+      var opts = noms.slice(); if ((sp[""] || 0) > 0) opts.push("");
+      bloc.hidden = !(sel.value === "apart" && noms.length);
+      if (bloc.hidden) return;
+      var garde = ps.value;
+      ps.innerHTML = opts.map(function (n) { return '<option value="' + esc(n) + '">' + esc(libPoche(n)) + " (" + fmt(sp[n] || 0) + ")</option>"; }).join("");
+      if (opts.indexOf(garde) >= 0) ps.value = garde;
+    }
+    sel.addEventListener("change", maj); maj();
+  }
+  // Vérifie la poche avant d'enregistrer : null si rien à vérifier, texte d'erreur si elle ne suffit pas.
+  function verifierPoche(moyen, total) {
+    var bloc = document.getElementById("d_poche_bloc");
+    if (moyen !== "apart" || !bloc || bloc.hidden) return { poche: null };
+    var p = val("d_poche"), sp = soldesPoches(), reste = sp[p] || 0;
+    if (total > reste) return { erreur: "Rien n'est enregistré : il reste " + fmt(reste) + " dans la poche « " + libPoche(p) + " » (" + fmt(C.soldes(S.etat.ecritures)["5381"] || 0) + " en tout sur « " + compteAPart().nom + " »). Choisissez une autre poche ou faites d'abord une mise de côté pour celle-ci." };
+    return { poche: p };
+  }
+  function resteDansPoche(p) { return function () { return "Reste dans la poche « " + libPoche(p) + " » : " + fmt(soldesPoches()[p] || 0) + "."; }; }
+  function noterPoche(d, ecr, poche) {
+    if (poche === null) return;
+    d.poche = poche; d.poches = {};
+    ecr.forEach(function (e) { if (e.credit === "5381") d.poches[e.id] = poche; });
+  }
+
   function optionsCategories(mode) {
     return P.depenses.filter(function (c) { return c.modes.indexOf(mode) >= 0 && !c.auto && !c.masque; }).map(function (c) { return '<option value="' + c.code + '">' + esc(c.libelle) + "</option>"; }).join("");
   }
@@ -569,7 +749,7 @@
     var mode = val("d_mode"), f = document.getElementById("d_form");
     if (mode === "fin_de_mois") {
       var soutiens = lignesListe(parametres().soutiens);
-      var h = '<div class="ligne"><div><label>Date du paiement</label><input id="d_date" type="date" value="' + aujourdhui() + '"></div><div><label>Payé par</label><select id="d_moyen">' + optionsPayePar() + '</select></div></div>';
+      var h = '<div class="ligne"><div><label>Date du paiement</label><input id="d_date" type="date" value="' + aujourdhui() + '"></div><div><label>Payé par</label><select id="d_moyen">' + optionsPayePar() + '</select></div>' + blocPoche() + '</div>';
       if (!soutiens.length) h += '<div class="message info">Ajoutez la liste des soutiens dans l\'écran Paramètres.</div>';
       h += "<table><tr><th>Payer</th><th>Bénéficiaire</th><th>Soutien</th><th class=\"n\">Montant (F)</th></tr>" + soutiens.map(function (s, i) {
         var cat = C.categorie(s[1]) ? s[1] : "AUTRES";
@@ -589,8 +769,13 @@
           ecr = ecr.concat(C.ecrituresDepense({ date: date, mode: "fin_de_mois", categorie: cat, beneficiaire: s[0], montant: mt, moyen: moyen }));
         });
         if (!ecr.length) { message("msgD", "Aucun soutien coché.", "erreur"); return; }
-        enregistrer("depense", date, { mode: "fin_de_mois", moyen: moyen, lignes: liste }, ecr, "msgD", vueDepenses);
+        var vp = verifierPoche(moyen, ecr.reduce(function (t, e) { return t + e.montant; }, 0));
+        if (vp.erreur) { message("msgD", vp.erreur, "erreur"); return; }
+        var don = { mode: "fin_de_mois", moyen: moyen, lignes: liste };
+        noterPoche(don, ecr, vp.poche);
+        enregistrer("depense", date, don, ecr, "msgD", vueDepenses, vp.poche === null ? null : resteDansPoche(vp.poche));
       };
+      brancherPoche();
       return;
     }
     f.innerHTML = '<div class="ligne"><div><label>Date</label><input id="d_date" type="date" value="' + aujourdhui() + '"></div>' +
@@ -598,28 +783,74 @@
       '<div id="d_extra" hidden></div>' +
       '<div><label>Bénéficiaire ou objet</label><input id="d_ben"></div>' +
       '<div><label>Montant (F)</label><input id="d_mt" inputmode="numeric" data-montant></div>' +
-      '<div><label>Payé par</label><select id="d_moyen">' + optionsPayePar() + '</select></div>' +
-      '<div><label>N° de pièce justificative</label><input id="d_piece"></div></div><button class="principal" id="d_ok">Enregistrer la dépense</button>';
+      '<div><label>Payé par</label><select id="d_moyen">' + optionsPayePar() + '</select></div>' + blocPoche() +
+      '<div><label>N° de pièce justificative</label><input id="d_piece"></div></div><div id="d_assur_calc"></div><button class="principal" id="d_ok">Enregistrer la dépense</button>';
     // Noms de départements déjà écrits, repris comme suggestions (évite deux orthographes).
     var departements = [];
     operations("depense").forEach(function (o) { var d = o.donnees || {}; if (d.departement && departements.indexOf(d.departement) < 0) departements.push(d.departement); });
     departements.sort();
+    var chaines = [];
+    operations("depense").forEach(function (o) { var d = o.donnees || {}; if (d.chaine && chaines.indexOf(d.chaine) < 0) chaines.push(d.chaine); });
+    chaines.sort();
     function extra() {
       var c = C.categorie(val("d_cat")) || {}, e = document.getElementById("d_extra"), lb = document.getElementById("d_ben").previousElementSibling;
-      lb.textContent = c.departement ? "Objet (facultatif)" : "Bénéficiaire ou objet";
+      lb.textContent = c.departement || c.chaine ? "Objet (facultatif)" : "Bénéficiaire ou objet";
       if (c.departement) {
         e.hidden = false;
         e.innerHTML = '<label>Nom du département</label><input id="d_dep" list="d_dep_liste" autocomplete="off" placeholder="Ex. : Chorale"><datalist id="d_dep_liste">' +
           departements.map(function (n) { return '<option value="' + esc(n) + '">'; }).join("") + "</datalist>";
+      } else if (c.chaine) {
+        e.hidden = false;
+        e.innerHTML = '<label>Nom de la chaîne de télévision</label><input id="d_chaine" list="d_chaine_liste" autocomplete="off" placeholder="Nom de la chaîne"><datalist id="d_chaine_liste">' +
+          chaines.map(function (n) { return '<option value="' + esc(n) + '">'; }).join("") + "</datalist>";
+      } else if (c.periode) {
+        e.hidden = false;
+        var liste = c.code === "ASSURP" ? lignesListe(parametres().assurancesListe) : [];
+        e.innerHTML = (liste.length ? '<label>Assurance payée</label><select id="d_assur"><option value="">Toutes les assurances</option>' + liste.map(function (a) { return '<option value="' + esc(a[0]) + '">' + esc(a[0]) + "</option>"; }).join("") + "</select>" : "") +
+          '<label>Période payée (facultatif)</label><select id="d_per"><option value="">—</option><option>Mensuel</option><option>Trimestriel</option><option>Semestriel</option><option>Annuel</option></select>' +
+          '<label>Début de la période (facultatif)</label><input id="d_per_debut" type="date">';
       } else if (c.precision) {
         e.hidden = false;
         e.innerHTML = '<label>Précisez la dépense (obligatoire)</label><input id="d_prec" placeholder="Ex. : achat de bâches">';
       } else { e.hidden = true; e.innerHTML = ""; }
+      calcAssur(true);
     }
+    // Assurance des pasteurs : montant de chaque période d'après Paramètres, comparé à l'argent disponible.
+    var PERIODES = [["Trimestriel", "Trimestre", 3], ["Semestriel", "Semestre", 6], ["Annuel", "Année", 12]];
+    function calcAssur(preremplir) {
+      var z = document.getElementById("d_assur_calc"), c = C.categorie(val("d_cat")) || {};
+      if (!z) return;
+      if (c.code !== "ASSURP" || !document.getElementById("d_assur")) { z.innerHTML = ""; return; }
+      var nom = val("d_assur"), moyen = val("d_moyen"), dispo, ou;
+      var bp = document.getElementById("d_poche_bloc");
+      if (moyen === "apart" && bp && !bp.hidden) { dispo = soldesPoches()[val("d_poche")] || 0; ou = "la poche « " + libPoche(val("d_poche")) + " »"; }
+      else { var cpt = { caisse: "571", banque: "5211", apart: "5381" }[moyen] || "571"; dispo = C.soldes(S.etat.ecritures)[cpt] || 0; ou = moyen === "apart" ? "« " + compteAPart().nom + " »" : "la " + (moyen || "caisse"); }
+      var r1 = montantAssurances(nom, 1);
+      if (!r1.pasteurs) { z.innerHTML = '<div class="message info">Aucun calcul : dans Paramètres, donnez une durée à ' + (nom ? "« " + esc(nom) + " »" : "chaque assurance") + " et cochez les personnes qui y ont droit.</div>"; return; }
+      z.innerHTML = '<table class="assur-calc"><tr><th>Période</th><th class="n">À payer</th><th>Avec ' + esc(ou) + ' (<span class="nw">' + fmt(dispo) + "</span>)</th></tr>" + PERIODES.map(function (pe) {
+        var t = montantAssurances(nom, pe[2]).total, reste = dispo - t;
+        return "<tr><td>" + pe[1] + '</td><td class="n">' + fmt(t) + "</td><td>" + (reste >= 0 ? '<span class="ok">possible, reste <span class="nw">' + fmt(reste) + "</span></span>" : '<span class="ecart">manque <span class="nw">' + fmt(-reste) + "</span></span>") + "</td></tr>";
+      }).join("") + '</table><p class="petit">Calcul d\'après Paramètres (montant par personne × personnes cochées' + (r1.sansDuree ? ", assurances sans durée non comptées" : "") + ") : à vérifier avec l'avis de l'assureur. Le montant reste modifiable.</p>";
+      if (preremplir) {
+        var pe = PERIODES.filter(function (x) { return x[0] === val("d_per"); })[0];
+        if (pe) { var mt = document.getElementById("d_mt"); mt.value = String(montantAssurances(nom, pe[2]).total); mt.dispatchEvent(new Event("input", { bubbles: true })); formaterMontants(document.getElementById("d_form")); }
+      }
+    }
+    document.getElementById("d_form").addEventListener("change", function (ev) {
+      var id = ev.target && ev.target.id;
+      if (id === "d_per" || id === "d_assur") calcAssur(true); else if (id === "d_moyen" || id === "d_poche") calcAssur(false);
+    });
     document.getElementById("d_cat").onchange = extra; extra();
     document.getElementById("d_ok").onclick = function () {
       var c = C.categorie(val("d_cat")) || {};
       var d = { date: val("d_date"), mode: mode, categorie: val("d_cat"), beneficiaire: val("d_ben"), montant: num("d_mt"), moyen: val("d_moyen"), piece: val("d_piece") };
+      if (c.chaine) {
+        var ch = val("d_chaine").trim().replace(/\s+/g, " ");
+        if (!ch) { message("msgD", "Écrivez le nom de la chaîne de télévision.", "erreur"); return; }
+        chaines.forEach(function (n) { if (n.toLowerCase() === ch.toLowerCase()) ch = n; });
+        d.chaine = ch; d.beneficiaire = ch + (val("d_ben").trim() ? " (" + val("d_ben").trim() + ")" : "");
+      }
+      if (c.periode) { d.periode = val("d_per"); d.periodeDebut = val("d_per_debut"); if (document.getElementById("d_assur")) d.assurNom = val("d_assur"); }
       if (c.precision) {
         d.precision = val("d_prec").trim();
         if (!d.precision) { message("msgD", "Précisez la dépense : écrivez de quoi il s'agit.", "erreur"); return; }
@@ -631,8 +862,13 @@
         d.departement = dep; d.beneficiaire = dep + (val("d_ben").trim() ? " (" + val("d_ben").trim() + ")" : "");
       }
       if (!d.montant) { message("msgD", "Indiquez le montant.", "erreur"); return; }
-      enregistrer("depense", d.date, d, C.ecrituresDepense(d), "msgD", vueDepenses);
+      var vp = verifierPoche(d.moyen, d.montant);
+      if (vp.erreur) { message("msgD", vp.erreur, "erreur"); return; }
+      var ecr = C.ecrituresDepense(d);
+      noterPoche(d, ecr, vp.poche);
+      enregistrer("depense", d.date, d, ecr, "msgD", vueDepenses, vp.poche === null ? null : resteDansPoche(vp.poche));
     };
+    brancherPoche();
   }
 
   function lignesListe(texte) {
@@ -651,20 +887,45 @@
   function vueBanque() {
     var s = C.soldes(S.etat.ecritures);
     var ap = compteAPart();
-    var h = '<section class="carte"><h2>Caisse et banque</h2><div class="chiffres">' + chiffre("Caisse", s["571"]) + chiffre("Banque", s["5211"]) + chiffre("Épargne", s["521E"]) + (ap.actif ? chiffre(ap.nom, s["5381"]) : "") + "</div>";
+    var h = '<section class="carte"><h2>Caisse et banque</h2><div class="chiffres">' + chiffre("Caisse", s["571"]) + chiffre("Banque", s["5211"]) + chiffre("Épargne", s["521E"]) + (ap.actif ? chiffre(ap.nom, s["5381"]) : "") + "</div>" + tableauPoches();
+    var poches = ap.actif ? pochesListe() : [];
     function libMouv(k) { return C.MOUVEMENTS[k].libelle.replace("le compte à part", "« " + ap.nom + " »").replace("du compte à part", "de « " + ap.nom + " »"); }
     if (peutSaisir()) {
       h += '<div class="ligne"><div><label>Date</label><input id="m_date" type="date" value="' + aujourdhui() + '"></div>' +
         '<div><label>Mouvement</label><select id="m_nat">' + Object.keys(C.MOUVEMENTS).filter(function (k) { return ap.actif || !C.MOUVEMENTS[k].aPart; }).map(function (k) { return '<option value="' + k + '">' + esc(libMouv(k)) + "</option>"; }).join("") + "</select></div>" +
-        '<div><label>Montant (F)</label><input id="m_mt" inputmode="numeric" data-montant></div><div><label>Note ou n° de bordereau</label><input id="m_note"></div></div>' +
+        '<div id="m_mt_bloc"><label>Montant (F)</label><input id="m_mt" inputmode="numeric" data-montant></div><div><label>Note ou n° de bordereau</label><input id="m_note"></div></div>' +
+        (poches.length ? '<div id="m_poches" hidden><p class="petit">Montant par poche : remplissez seulement les poches concernées, puis enregistrez une seule fois.</p>' + champsPoches("m_pp") + "</div>" : "") +
         '<button class="principal" id="m_ok">Enregistrer le mouvement</button><div id="msgM"></div>';
     }
     h += '<p class="petit">Contrôle chaque mois : le solde Banque ci-dessus doit être égal au solde du relevé bancaire.' + (ap.actif ? " Le solde « " + esc(ap.nom) + " » doit être égal à celui du livret ou du relevé de ce compte." : "") + '</p></section>';
     contenu.innerHTML = h + sectionDernieres("mouvement");
+    function parPoche() { return poches.length && C.MOUVEMENTS[val("m_nat")] && C.MOUVEMENTS[val("m_nat")].aPart; }
+    function basculer() {
+      var bp = document.getElementById("m_poches"); if (!bp) return;
+      bp.hidden = !parPoche(); document.getElementById("m_mt_bloc").hidden = parPoche();
+    }
+    var sel = document.getElementById("m_nat"); if (sel) { sel.addEventListener("change", basculer); basculer(); }
     var b = document.getElementById("m_ok");
     if (b) b.onclick = function () {
       var m = { date: val("m_date"), nature: val("m_nat"), montant: num("m_mt"), note: val("m_note") };
       if (C.MOUVEMENTS[m.nature] && C.MOUVEMENTS[m.nature].aPart) m.libelle = libMouv(m.nature);
+      if (parPoche()) {
+        var lp = lirePoches("m_pp");
+        if (!lp.length) { message("msgM", "Indiquez le montant d'au moins une poche.", "erreur"); return; }
+        if (m.nature === "depuis_compte_part") {
+          var sp = soldesPoches(), trop = lp.filter(function (x) { return x.montant > (sp[x.poche] || 0); })[0];
+          if (trop) { message("msgM", "Rien n'est enregistré : la poche « " + trop.poche + " » n'a que " + fmt(sp[trop.poche] || 0) + ".", "erreur"); return; }
+        }
+        var ecr = [], map = {};
+        m.lignes = lp; m.montant = lp.reduce(function (t, x) { return t + x.montant; }, 0);
+        lp.forEach(function (x) {
+          var e = C.ecrituresMouvement({ date: m.date, nature: m.nature, montant: x.montant, note: m.note, libelle: m.libelle + " – " + x.poche })[0];
+          map[e.id] = x.poche; ecr.push(e);
+        });
+        m.poches = map;
+        enregistrer("mouvement", m.date, m, ecr, "msgM", vueBanque, function () { return lp.length + " poche(s), " + fmt(m.montant) + " en tout."; });
+        return;
+      }
       if (!m.montant) { message("msgM", "Indiquez le montant.", "erreur"); return; }
       enregistrer("mouvement", m.date, m, C.ecrituresMouvement(m), "msgM", vueBanque);
     };
@@ -792,6 +1053,12 @@
           var ref = b.getAttribute("data-ref");
           var ecr = C.ecrituresAnnulation(S.etat.ecritures, ref, aujourdhui(), motif);
           var op = { id: C.nouvelId("A"), date: aujourdhui(), type: "annulation", donnees: { ref: ref, motif: motif } };
+          // Une annulation ne doit pas laisser un compte (ou une poche) en négatif : l'argent a pu être dépensé depuis.
+          var apres = S.etat.ecritures.concat(ecr), sa = C.soldes(apres), noms = { "571": "la caisse", "5211": "la banque", "521E": "l'épargne", "5381": "« " + compteAPart().nom + " »" };
+          var neg = Object.keys(noms).filter(function (c) { return (sa[c] || 0) < 0 && ecr.some(function (e) { return e.credit === c; }); })[0];
+          if (neg) { message("msgJ", "Rien n'est annulé : le solde de " + noms[neg] + " deviendrait négatif (" + fmt(sa[neg]) + "). L'argent a sans doute déjà été utilisé : enregistrez plutôt un mouvement de correction.", "erreur"); return; }
+          var spA = C.soldesPoches(apres, S.etat.operations), pn = Object.keys(spA).filter(function (k) { return k && spA[k] < 0 && !(soldesPoches()[k] < 0); })[0];
+          if (pn) { message("msgJ", "Rien n'est annulé : la poche « " + pn + " » deviendrait négative (" + fmt(spA[pn]) + "). Son argent a déjà été utilisé.", "erreur"); return; }
           S.enregistrer(op, ecr).then(function () { bandeau(); lister(); message("msgJ", "Opération annulée par contre-passation.", "ok"); }).catch(function (err) { message("msgJ", err.message, "erreur"); });
         };
       });

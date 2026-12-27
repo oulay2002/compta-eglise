@@ -170,3 +170,9 @@ node tests/test-code-google.js
 ## Compte à part (facultatif)
 
 Dans Paramètres, « Nom du compte à part » (par exemple « Microfinance ») fait apparaître un compte de trésorerie de plus : son solde à l'accueil et dans Caisse et banque, son solde de départ dans Ouverture, les mouvements « Mise de côté » et « Retour vers la caisse », et le choix « Payé par » dans Dépenses. Ces mouvements sont des virements internes : ni dépense, ni quote-part. Il ne contient que l'argent de l'église. Laisser le nom vide si l'église n'en a pas besoin. Numéros 5381 (compte à part) et 625P (assurance des pasteurs) à confirmer par un comptable.
+
+Le compte à part peut avoir des **poches** (Paramètres, une par ligne) : chaque mise de côté, retour vers la caisse ou dépense payée par ce compte se range dans une poche ; l'accueil montre le solde de chaque poche, dont la somme égale toujours le solde du compte. Une dépense qui dépasse sa poche est refusée, même si le compte a assez au total.
+
+## Assurances des pasteurs et salariés (facultatif)
+
+Dans Paramètres : la liste des assurances (nom, montant par personne, durée que ce montant couvre), puis des cases à cocher sur la ligne de chaque salarié. Au paiement (catégorie « Assurance des pasteurs et salariés »), l'appli calcule le montant d'un trimestre, d'un semestre ou d'une année et dit si l'argent disponible suffit ; le montant reste modifiable et doit être vérifié avec l'avis de l'assureur. Rien n'est prérempli dans l'appli commune. Numéros 5381, 625P, 6526, 624V et 6388 à confirmer par un comptable.

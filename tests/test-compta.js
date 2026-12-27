@@ -138,5 +138,32 @@ t("compte à part : mise de côté et retour = virements internes, dépense pay�
   assert.ok(C.verifierEquilibre(E));
 });
 
+t("compte à part : soldes par poche, somme = total, annulation écartée", function () {
+  var o1 = C.ecrituresOuverture("2027-01-01", 0, 0, 0, 5000); // sans poche
+  var m1 = C.ecrituresMouvement({ date: "2027-01-03", nature: "vers_compte_part", montant: 30000 });
+  var m2 = C.ecrituresMouvement({ date: "2027-01-03", nature: "vers_compte_part", montant: 2500 });
+  var dep = C.ecrituresDepense({ date: "2027-01-31", mode: "fonctionnement", categorie: "ASSURP", montant: 20000, moyen: "apart" });
+  var annul = C.ecrituresMouvement({ date: "2027-01-10", nature: "vers_compte_part", montant: 9999 });
+  [o1, m1.concat(m2), dep, annul].forEach(function (l, i) { l.forEach(function (e) { e.ref = "OP" + i; }); });
+  var E = [].concat(o1, m1, m2, dep, annul, C.ecrituresAnnulation(annul, "OP3", "2027-01-11"));
+  var ops = [{ id: "OP1", donnees: { poches: (function () { var p = {}; p[m1[0].id] = "Assurances"; p[m2[0].id] = "Télévision"; return p; })() } },
+             { id: "OP2", donnees: { poches: (function () { var p = {}; p[dep[0].id] = "Assurances"; return p; })() } },
+             { id: "OP3", donnees: { poches: (function () { var p = {}; p[annul[0].id] = "Télévision"; return p; })() } }];
+  var sp = C.soldesPoches(E, ops);
+  assert.deepStrictEqual(sp, { "": 5000, "Assurances": 10000, "Télévision": 2500 });
+  var tot = Object.keys(sp).reduce(function (t, k) { return t + sp[k]; }, 0);
+  assert.strictEqual(tot, C.soldes(E)["5381"]);
+});
+
+t("catégories : télévision (nom de chaîne), entretien du véhicule, assurance des salariés avec période et nom", function () {
+  var tv = C.ecrituresDepense({ date: "2027-01-03", mode: "dimanche", categorie: "TELEV", beneficiaire: "Chaîne Exemple", montant: 2500, moyen: "caisse" })[0];
+  assert.strictEqual(tv.debit, "6526"); assert.strictEqual(tv.libelle, "Soutien à la télévision de l'Église – Chaîne Exemple");
+  var ve = C.ecrituresDepense({ date: "2027-01-05", mode: "fonctionnement", categorie: "VEHIC", montant: 15000, moyen: "caisse" })[0];
+  assert.strictEqual(ve.debit, "624V");
+  var as = C.ecrituresDepense({ date: "2027-03-31", mode: "fonctionnement", categorie: "ASSURP", montant: 180000, moyen: "apart", assurNom: "Assurance Exemple", periode: "Semestriel", periodeDebut: "2027-04-01" })[0];
+  assert.strictEqual(as.libelle, "Assurance des pasteurs et salariés – Assurance Exemple – paiement semestriel à partir du 01/04/2027");
+  assert.strictEqual(as.montant, 180000); assert.strictEqual(as.credit, "5381");
+});
+
 console.log("\n" + ok + " tests réussis");
 

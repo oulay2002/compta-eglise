@@ -46,7 +46,7 @@
       "6384":  { libelle: "Missions", statut: "guide" },
       "624":   { libelle: "Entretien et réparations", statut: "a_confirmer" },
       "625":   { libelle: "Primes d'assurance", statut: "a_confirmer" },
-      "625P":  { libelle: "Primes d'assurance des pasteurs", statut: "a_confirmer" },
+      "625P":  { libelle: "Primes d'assurance des pasteurs et salariés", statut: "a_confirmer" },
       "631":   { libelle: "Frais bancaires", statut: "a_confirmer" },
       "638":   { libelle: "Activités des groupes (chorale…)", statut: "a_confirmer" },
       "6383":  { libelle: "Réceptions", statut: "guide" },
@@ -56,6 +56,9 @@
       "6523":  { libelle: "Soutien aux étudiants pasteurs en formation", statut: "a_confirmer" },
       "6524":  { libelle: "Aides sociales aux fidèles", statut: "a_confirmer" },
       "6525":  { libelle: "Soutiens alloués aux départements de l'église", statut: "a_confirmer" },
+      "6526":  { libelle: "Soutien à la télévision de l'Église", statut: "a_confirmer" },
+      "624V":  { libelle: "Entretien du véhicule", statut: "a_confirmer" },
+      "6388":  { libelle: "Enlèvement des ordures", statut: "a_confirmer" },
       "658":   { libelle: "Autres charges de fonctionnement", statut: "a_confirmer" },
       "6611":  { libelle: "Rémunérations des salariés (pasteurs et autres)", statut: "guide" },
       "664":   { libelle: "Charges sociales (part de l'église)", statut: "guide" },
@@ -87,9 +90,12 @@
       { code: "AFFICH",  libelle: "Affiches et banderoles", compte: "627", modes: ["dimanche", "fonctionnement"] },
       { code: "FORMAT",  libelle: "Formation des responsables", compte: "633", modes: ["dimanche", "fonctionnement"] },
       { code: "PMATER",  libelle: "Petit matériel (ustensiles, rallonges…)", compte: "6056", modes: ["dimanche", "fonctionnement"] },
-      { code: "REPAR",   libelle: "Entretien et réparations de l'église", compte: "624", modes: ["fonctionnement"] },
-      { code: "ASSUR",   libelle: "Assurances (véhicule, bâtiment…)", compte: "625", modes: ["fonctionnement"] },
-      { code: "ASSURP",  libelle: "Assurance des pasteurs", compte: "625P", modes: ["fonctionnement"] },
+      { code: "REPAR",   libelle: "Entretien et réparations de l'église", compte: "624", modes: ["dimanche", "fonctionnement"] },
+      { code: "ASSUR",   libelle: "Assurances (véhicule, bâtiment…)", compte: "625", modes: ["fonctionnement"], periode: true },
+      { code: "ASSURP",  libelle: "Assurance des pasteurs et salariés", compte: "625P", modes: ["dimanche", "fonctionnement"], periode: true },
+      { code: "TELEV",   libelle: "Soutien à la télévision de l'Église", compte: "6526", modes: ["dimanche", "fonctionnement"], chaine: true },
+      { code: "VEHIC",   libelle: "Entretien du véhicule", compte: "624V", modes: ["fonctionnement"] },
+      { code: "ORDUR",   libelle: "Enlèvement des ordures", compte: "6388", modes: ["dimanche", "fonctionnement"] },
       // GROUPES : remplacé par « Soutien à un département » ; gardé pour lire les saisies passées.
       { code: "GROUPES", libelle: "Activités des groupes (chorale…)", compte: "638", modes: ["dimanche", "fonctionnement"], masque: true },
       { code: "DEPART",  libelle: "Soutien à un département", compte: "6525", modes: ["dimanche", "fonctionnement"], departement: true },
@@ -125,6 +131,9 @@
       quotePartTaux: 0.12,          // 12 % des dîmes + offrandes du dimanche
       quotePartArrondi: 100,        // arrondi à la centaine supérieure, comme dans l'Excel 2026
       compteAPartNom: "",           // vide : pas de compte à part (il n'apparaît nulle part)
+      compteAPartPoches: "",        // une poche par ligne (vide : pas de poches)
+      assurancesListe: "",          // « nom ; montant par personne ; durée (mois, trimestre, semestre, an) »
+      assurancesDroits: "",         // « nom de la personne ; assurance 1 | assurance 2 »
       cnpsRetraiteSalarie: 0.063,   // à confirmer auprès de la CNPS
       cnpsRetraiteEmployeur: 0.077,
       cnpsRetraitePlafond: 3375000,
