@@ -333,20 +333,34 @@
   function champTaux(id, lib, v) { return '<div><label>' + esc(lib) + '</label><input id="' + id + '" type="number" step="0.01" value="' + Math.round(v * 10000) / 100 + '"></div>'; }
 
   // ---------- Billetage ----------
+  // Grille de billetage. Les cases sont écrites colonne par colonne (toutes les offrandes, puis toutes les dîmes)
+  // et placées en lignes par la grille CSS : Tab, la touche « Suivant » d'Android et les flèches de l'iPhone
+  // descendent donc dans la colonne, comme Entrée (voir brancherGrille).
   function grilleBilletage(prefixe, detail, lectureSeule) {
-    var h = '<table class="billetage"><tr><th>Coupure</th><th class="n">Offrande (nombre)</th><th class="n">Dîme (nombre)</th></tr>';
-    function rangee(cle, lib) {
-      return "<tr><td>" + lib + "</td>" + ["offrande", "dime"].map(function (bloc) {
-        var v = detail && detail[bloc] && detail[bloc][cle] ? detail[bloc][cle] : "";
-        return '<td class="n"><input inputmode="numeric" data-bloc="' + bloc + '" data-cle="' + cle + '" class="' + prefixe + '" value="' + esc(v) + '"' + (lectureSeule ? " disabled" : "") + "></td>";
-      }).join("") + "</tr>";
-    }
-    h += '<tr><th colspan="3">Billets</th></tr>';
-    P.coupures.billets.forEach(function (v) { h += rangee("b" + v, v.toLocaleString("fr-FR") + " F"); });
-    h += '<tr><th colspan="3">Pièces</th></tr>';
-    P.coupures.pieces.forEach(function (v) { h += rangee("p" + v, v + " F"); });
-    h += '<tr class="total"><td>Total</td><td class="n" id="' + prefixe + '_to">0 F</td><td class="n" id="' + prefixe + '_td">0 F</td></tr></table>';
-    return h;
+    var lignes = [{ entete: "Coupure" }, { section: "Billets" }];
+    P.coupures.billets.forEach(function (v) { lignes.push({ cle: "b" + v, lib: v.toLocaleString("fr-FR") + " F" }); });
+    lignes.push({ section: "Pièces" });
+    P.coupures.pieces.forEach(function (v) { lignes.push({ cle: "p" + v, lib: v + " F" }); });
+    lignes.push({ total: true });
+    var nbCases = (P.coupures.billets.length + P.coupures.pieces.length) * 2, rang = 0;
+    var h = '<div class="billetage-grille" style="grid-template-rows:repeat(' + lignes.length + ',auto)">';
+    h += lignes.map(function (l) {
+      if (l.entete) return '<div class="cel entete">Coupure</div>';
+      if (l.section) return '<div class="cel section">' + l.section + "</div>";
+      if (l.total) return '<div class="cel total">Total</div>';
+      return '<div class="cel">' + l.lib + "</div>";
+    }).join("");
+    ["offrande", "dime"].forEach(function (bloc) {
+      h += lignes.map(function (l) {
+        if (l.entete) return '<div class="cel entete n">' + (bloc === "dime" ? "Dîme" : "Offrande") + " (nombre)</div>";
+        if (l.section) return '<div class="cel section"></div>';
+        if (l.total) return '<div class="cel total n" id="' + prefixe + (bloc === "dime" ? "_td" : "_to") + '">0 F</div>';
+        rang++;
+        var v = detail && detail[bloc] && detail[bloc][l.cle] ? detail[bloc][l.cle] : "";
+        return '<div class="cel n"><input inputmode="numeric" autocomplete="off" enterkeyhint="' + (rang === nbCases ? "done" : "next") + '" aria-label="' + (bloc === "dime" ? "Dîme" : "Offrande") + " : " + esc(l.lib) + '" data-bloc="' + bloc + '" data-cle="' + l.cle + '" class="' + prefixe + '" value="' + esc(v) + '"' + (lectureSeule ? " disabled" : "") + "></div>";
+      }).join("");
+    });
+    return h + "</div>";
   }
   function lireGrille(prefixe) {
     var d = { offrande: {}, dime: {} };
@@ -363,7 +377,27 @@
       document.getElementById(prefixe + "_td").textContent = fmt(t.dime);
       if (auChangement) auChangement(t);
     }
-    Array.prototype.forEach.call(document.querySelectorAll("input." + prefixe), function (i) { i.oninput = maj; });
+    var cases = Array.prototype.slice.call(document.querySelectorAll("input." + prefixe));
+    cases.forEach(function (i, n) {
+      i.oninput = maj;
+      i.addEventListener("keydown", function (e) {
+        if (e.key !== "Enter" && e.keyCode !== 13) return;
+        e.preventDefault(); // Entrée n'enregistre et n'efface jamais rien : elle déplace seulement le curseur.
+        var suivante = cases[n + 1];
+        if (suivante) { suivante.focus(); return; }
+        i.blur(); // dernière case des dîmes : on ferme le clavier et on montre le bouton, sans le toucher
+        var bouton = document.getElementById(prefixe === "bg" ? "b_ok" : "c_pv");
+        if (bouton) bouton.scrollIntoView({ block: "center", behavior: "smooth" });
+      });
+      i.addEventListener("focus", function () {
+        setTimeout(function () { try { if (document.activeElement === i) i.select(); } catch (e) {} }, 0);
+        setTimeout(function () { // laisser le clavier s'ouvrir, puis vérifier que la case reste visible
+          if (document.activeElement !== i) return;
+          var r = i.getBoundingClientRect(), haut = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+          if (r.top < 60 || r.bottom > haut - 12) i.scrollIntoView({ block: "center" });
+        }, 300);
+      });
+    });
     maj();
   }
 

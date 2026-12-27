@@ -40,7 +40,11 @@ table { width: 100%; border-collapse: collapse; font-size: .92rem; }
 th, td { padding: 6px 8px; border-bottom: 1px solid var(--ligne); text-align: left; vertical-align: top; }
 td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 tr.total td { font-weight: 600; border-top: 2px solid var(--accent); }
-table.billetage input { width: 90px; text-align: right; }
+.billetage-grille { display: grid; grid-auto-flow: column; grid-template-columns: minmax(0, 1fr) auto auto; font-size: .92rem; }
+.billetage-grille .cel { padding: 6px 8px; border-bottom: 1px solid var(--ligne); display: flex; align-items: center; min-height: 34px; }
+.billetage-grille .cel.n { justify-content: flex-end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.billetage-grille .entete, .billetage-grille .section, .billetage-grille .total { font-weight: 600; }
+.billetage-grille input { width: 90px; text-align: right; }
 .chiffres { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
 .chiffre { background: var(--doux-bg); border-radius: 8px; padding: 12px; }
 .chiffre .val { font-size: 1.3rem; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -77,8 +81,8 @@ table.billetage input { width: 90px; text-align: right; }
   .carte table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
   th, td { padding: 6px; }
   .carte td:first-child { white-space: nowrap; }
-  table.billetage { display: table; }
-  table.billetage input { width: 72px; }
+  .billetage-grille input { width: 72px; }
+  .billetage-grille .cel { padding: 6px 5px; }
   .chiffres { grid-template-columns: 1fr 1fr; }
   .chiffre .val { font-size: 1.05rem; }
   button.principal, button.secondaire { width: 100%; }
