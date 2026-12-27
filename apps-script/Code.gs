@@ -3,9 +3,15 @@
  * (Extensions > Apps Script). Il reçoit les saisies de l'appli et les ajoute
  * au classeur. Il ne modifie ni ne supprime jamais une ligne existante.
  *
- * Deux clés protègent l'accès (Paramètres du projet > Propriétés du script) :
+ * Les clés protègent l'accès (Paramètres du projet > Propriétés du script) :
  *   CLE_SAISIE  : donnée à la seule personne qui saisit.
  *   CLE_LECTURE : donnée aux membres de l'équipe qui consultent.
+ *   CLE_ADJOINT : facultative. Donnée à un adjoint qui saisit (billetage, dépenses,
+ *                 mouvements, dons).
+ * Seule la clé de saisie reçoit les salaires, cotisations et soutiens par personne.
+ * Les clés de lecture et adjoint ne les reçoivent pas : leurs soldes de caisse et de
+ * banque restent justes, ces opérations leur arrivant regroupées par jour sous
+ * « Opérations réservées ».
  */
 
 var FEUILLES = {
@@ -37,14 +43,17 @@ function traiter(req) {
   var cleLecture = props.getProperty("CLE_LECTURE");
   if (!cleSaisie || !cleLecture) return { ok: false, erreur: "Clés non configurées dans le script" };
 
+  var cleAdjoint = props.getProperty("CLE_ADJOINT");
   var role = null;
   if (req.cle && req.cle === cleSaisie) role = "saisie";
   else if (req.cle && req.cle === cleLecture) role = "lecture";
+  else if (req.cle && cleAdjoint && req.cle === cleAdjoint) role = "adjoint";
   if (!role) return { ok: false, erreur: "Clé d'accès incorrecte" };
 
-  if (req.action === "lire") return { ok: true, role: role, donnees: lireTout() };
+  if (req.action === "lire") return { ok: true, role: role, donnees: role === "saisie" ? lireTout() : lireSansReserves() };
   if (req.action === "ajouter") {
-    if (role !== "saisie") return { ok: false, erreur: "Cette clé ne permet que la lecture" };
+    if (role === "lecture") return { ok: false, erreur: "Cette clé ne permet que la lecture" };
+    if (role === "adjoint") { var refus = refusAdjoint(req.lots || []); if (refus) return { ok: false, refuse: true, erreur: refus }; }
     return ajouter(req.lots || []);
   }
   return { ok: false, erreur: "Action inconnue" };
@@ -100,6 +109,86 @@ function lireFeuille(nom) {
 
 function lireTout() {
   return { Ecritures: lireFeuille("Ecritures"), Operations: lireFeuille("Operations"), Parametres: lireFeuille("Parametres") };
+}
+
+// ---------- Clés de lecture et adjoint : sans les salaires ----------
+// Comptes des salaires, cotisations, impôt sur salaires et soutiens par personne. Une opération
+// dont une écriture touche l'un d'eux est « réservée » : elle n'est jamais envoyée à l'adjoint.
+var COMPTES_RESERVES = { "6611": 1, "664": 1, "6618": 1, "422": 1, "431": 1, "447": 1, "6522": 1, "6523": 1, "4719": 1, "6619": 1 };
+var TYPES_INTERDITS_ADJOINT = { salaire: 1, parametres: 1, ouverture: 1, ouverture_part: 1 };
+var CLES_PARAMETRES_RESERVEES = ["pasteurs", "soutiens", "sansRetenues", "assurancesDroits"];
+// Regroupement : les charges réservées vont sur 6619, les dettes réservées (salaires dus,
+// cotisations, ITS) sur 4719 ; la caisse, la banque, l'épargne et le compte à part gardent leur compte.
+function compteRegroupe(c) {
+  c = String(c);
+  if (c === "422" || c === "431" || c === "447" || c === "4719") return "4719";
+  if (COMPTES_RESERVES[c]) return "6619";
+  return c;
+}
+
+// Écriture de salaire, cotisation, impôt sur salaires ou soutien de fin de mois (versé à une personne).
+function estReservee(e) { return !!(COMPTES_RESERVES[String(e.debit)] || COMPTES_RESERVES[String(e.credit)] || String(e.mode) === "fin_de_mois"); }
+
+function lireSansReserves() {
+  var tout = lireTout();
+  var reserves = {};
+  tout.Ecritures.forEach(function (e) { if (estReservee(e)) reserves[String(e.ref)] = true; });
+  tout.Operations.forEach(function (o) { if (o.type === "salaire") reserves[String(o.id)] = true; });
+  // Les opérations réservées sont regroupées par jour et par compte : soldes, résultat et dettes
+  // restent justes, mais ni les noms, ni le détail par personne ne sont envoyés.
+  var parJour = {};
+  var ecritures = [];
+  tout.Ecritures.forEach(function (e) {
+    if (!reserves[String(e.ref)]) { ecritures.push(e); return; }
+    var m = Number(e.montant) || 0, d = String(e.date), j = parJour[d] = parJour[d] || {};
+    var cd = compteRegroupe(e.debit), cc = compteRegroupe(e.credit);
+    j[cd] = (j[cd] || 0) + m; j[cc] = (j[cc] || 0) - m;
+  });
+  Object.keys(parJour).sort().forEach(function (d) {
+    var j = parJour[d], deb = [], cre = [];
+    Object.keys(j).sort().forEach(function (c) { if (j[c] > 0) deb.push([c, j[c]]); else if (j[c] < 0) cre.push([c, -j[c]]); });
+    var a = 0, b = 0;
+    while (a < deb.length && b < cre.length) {
+      var m = Math.min(deb[a][1], cre[b][1]);
+      ecritures.push({ id: "RES-" + d + "-" + deb[a][0] + "-" + cre[b][0], date: d, libelle: "Opérations réservées (salaires et soutiens, non affichés avec cette clé)",
+        debit: deb[a][0], credit: cre[b][0], montant: m, ref: "RESERVE", type: "reserve",
+        mode: "", categorie: "", beneficiaire: "", piece: "", nature: "", annule: "", saisi_le: "" });
+      deb[a][1] -= m; cre[b][1] -= m;
+      if (!deb[a][1]) a++;
+      if (!cre[b][1]) b++;
+    }
+  });
+  var operations = [];
+  tout.Operations.forEach(function (o) {
+    if (reserves[String(o.id)]) return;
+    if (o.type === "parametres") {
+      var d = {}; try { d = typeof o.donnees === "string" ? JSON.parse(o.donnees) : (o.donnees || {}); } catch (err) { d = {}; }
+      CLES_PARAMETRES_RESERVEES.forEach(function (k) { delete d[k]; });
+      o.donnees = JSON.stringify(d);
+    }
+    operations.push(o);
+  });
+  return { Ecritures: ecritures, Operations: operations, Parametres: [] };
+}
+
+// Ce que la clé adjoint ne peut pas envoyer. Renvoie le motif du refus, ou "".
+function refusAdjoint(lots) {
+  var ids = {};
+  lots.forEach(function (lot) { if (lot.feuille === "Operations") (lot.lignes || []).forEach(function (o) { ids[String(o.id)] = true; }); });
+  var motif = "";
+  lots.forEach(function (lot) {
+    if (motif) return;
+    if (lot.feuille !== "Operations" && lot.feuille !== "Ecritures") { motif = "La clé adjoint n'écrit que des opérations."; return; }
+    (lot.lignes || []).forEach(function (l) {
+      if (motif) return;
+      if (lot.feuille === "Operations" && TYPES_INTERDITS_ADJOINT[l.type]) motif = "La clé adjoint ne permet ni salaires, ni paramètres, ni soldes de départ.";
+      if (lot.feuille === "Ecritures") {
+        if (estReservee(l)) motif = "La clé adjoint ne permet ni salaires, ni cotisations, ni soutiens par personne.";
+        else if (!ids[String(l.ref)]) motif = "Écriture sans son opération : refusée.";
+      }
+    });
+  });
+  return motif;
 }
 
 // lots = [{ feuille: "Ecritures", lignes: [ {...}, ... ] }, ...]

@@ -30,7 +30,15 @@
   function formaterMontants(racine) { Array.prototype.forEach.call((racine || document).querySelectorAll("input[data-montant]"), function (el) { if (el !== document.activeElement) formaterCase(el, false); }); }
   document.addEventListener("input", function (ev) { var el = ev.target; if (el && el.hasAttribute && el.hasAttribute("data-montant")) formaterCase(el, true); }, true);
   if (window.MutationObserver) new MutationObserver(function () { formaterMontants(document.getElementById("contenu")); }).observe(document.getElementById("contenu") || document.body, { childList: true, subtree: true });
-  function peutSaisir() { return S.etat.role === "saisie"; }
+  function peutSaisir() { return S.etat.role === "saisie" || S.etat.role === "adjoint"; }
+  // Clé adjoint : saisit le dimanche, mais ne reçoit ni salaires, ni cotisations, ni soutiens par personne,
+  // et ne change ni les paramètres ni les soldes de départ (le script le refuse aussi).
+  function estAdjoint() { return S.etat.role === "adjoint"; }
+  // Clés de lecture et adjoint : le script n'envoie ni salaires, ni cotisations, ni soutiens par personne.
+  function sansSalaires() { return !S.modeEssai() && (S.etat.role === "adjoint" || S.etat.role === "lecture"); }
+  function peutTout() { return S.etat.role === "saisie"; }
+  var CATEGORIES_RESERVEES = { EPOUSES: 1, ETUD: 1 };
+  var MOUVEMENTS_RESERVES = { paiement_cnps: 1, paiement_its: 1, reste_salaire_caisse: 1, reste_salaire_banque: 1 };
   function message(id, texte, genre) { var el = document.getElementById(id); if (el) { el.innerHTML = '<div class="message ' + (genre || "info") + '">' + esc(texte) + "</div>"; try { el.scrollIntoView({ block: "center" }); } catch (e) {} } }
 
   function parametres() {
@@ -168,7 +176,7 @@
   ];
 
   function menu() {
-    document.getElementById("menu").innerHTML = ECRANS.map(function (e) {
+    document.getElementById("menu").innerHTML = ECRANS.filter(function (e) { return !(sansSalaires() && e[0] === "salaires"); }).map(function (e) {
       return '<button data-ecran="' + e[0] + '" class="' + (e[0] === ecranActuel ? "actif" : "") + '">' + e[1] + "</button>";
     }).join("");
     Array.prototype.forEach.call(document.querySelectorAll("#menu button"), function (b) {
@@ -179,7 +187,8 @@
   function bandeau() {
     var t = [];
     if (S.modeEssai()) t.push('<span class="alerte">Mode essai : données gardées seulement sur cet appareil</span>');
-    else t.push(S.etat.role === "saisie" ? "Accès : saisie" : S.etat.role === "lecture" ? "Accès : lecture seule" : "Accès : aucune clé");
+    else t.push(S.etat.role === "saisie" ? "Accès : saisie" : S.etat.role === "adjoint" ? "Accès : adjoint (sans les salaires)" : S.etat.role === "lecture" ? "Accès : lecture seule (sans les salaires)" : "Accès : aucune clé");
+    if (S.etat.refuses) t.push('<span class="alerte">' + S.etat.refuses + " saisie(s) refusée(s) par cette clé, gardée(s) sur l'appareil : elles partiront avec la clé de saisie</span>");
     var coupe = !navigator.onLine || S.etat.horsLigne;
     if (!S.modeEssai() && (!S.etat.aJour || coupe)) t.push('<span class="alerte">' + (coupe ? "Hors connexion" : "Classeur pas relu") + " : chiffres " + (S.etat.derniereSynchro ? "du " + dateHeure(S.etat.derniereSynchro) : "jamais relus") + ", peut-être pas à jour</span>");
     if (S.etat.enAttente) t.push('<span class="alerte">' + S.etat.enAttente + " saisie(s) gardée(s) sur l'appareil, envoi " + (coupe ? "au retour du réseau" : "à refaire") + "</span>");
@@ -190,7 +199,7 @@
   }
 
   function aller(ecran) {
-    if (!VUES[ecran]) ecran = "accueil";
+    if (!VUES[ecran] || (ecran === "salaires" && sansSalaires())) ecran = "accueil";
     ecranActuel = ecran; menu(); VUES[ecran]();
     if (location.hash !== "#" + ecran) { try { history.replaceState(null, "", "#" + ecran); } catch (e) {} }
     try { window.scrollTo(0, 0); } catch (e) {}
@@ -335,7 +344,8 @@
       champTaux("o_rs", "Retraite, part du salarié (%)", p.cnpsRetraiteSalarie) + champTaux("o_re", "Retraite, part de l'église (%)", p.cnpsRetraiteEmployeur) +
       champTaux("o_pf", "Prestations familiales (%)", p.cnpsPrestationsFamiliales) + champTaux("o_mat", "Maternité (%)", p.cnpsMaternite) +
       champTaux("o_at", "Accidents du travail (%)", p.cnpsAccidentTravail) + "</div>";
-    if (peutSaisir()) h += '<button class="principal" id="o_param">Enregistrer les paramètres</button>';
+    if (peutTout()) h += '<button class="principal" id="o_param">Enregistrer les paramètres</button>';
+    else if (sansSalaires()) h += '<div class="message info">Avec cette clé, les paramètres ne se modifient pas, et les listes de personnes (salariés, soutiens, assurances par personne) ne sont pas envoyées à cet appareil.</div>';
     h += '<div id="msgParam"></div></section>';
     h += '<section class="carte">' + blocLogo() + "</section>";
     if (window.APPARENCE) h += '<section class="carte">' + blocApparence() + "</section>";
@@ -487,7 +497,7 @@
       h += '<p>Ouverture enregistrée le ' + dateFr(ouv[ouv.length - 1].date) + " : caisse " + fmt(d.caisse) + ", banque " + fmt(d.banque) + ", épargne " + fmt(d.epargne) + (d.apart ? ", " + esc(ap.nom) + " " + fmt(d.apart) : "") + ". Pour la corriger, annulez-la dans le Journal puis saisissez-la de nouveau.</p>";
       // Compte à part créé après l'ouverture : son solde de départ se saisit à part.
       var dejaPart = S.etat.ecritures.some(function (e) { return e.type === "ouverture" && e.debit === "5381" && !annulee(e.ref); });
-      if (ap.actif && !dejaPart && peutSaisir()) h += '<h3>Solde de départ « ' + esc(ap.nom) + ' »</h3><div class="ligne"><div><label>Date</label><input id="o_date_part" type="date" value="' + esc(ouv[ouv.length - 1].date) + '"></div>' + (pochesListe().length ? "</div>" + blocPochesOuverture() : '<div><label>' + esc(ap.nom) + ' au 31 décembre (F)</label><input id="o_part" inputmode="numeric" data-montant></div></div>') + '<button class="principal" id="o_part_ok">Enregistrer ce solde de départ</button>';
+      if (ap.actif && !dejaPart && peutTout()) h += '<h3>Solde de départ « ' + esc(ap.nom) + ' »</h3><div class="ligne"><div><label>Date</label><input id="o_date_part" type="date" value="' + esc(ouv[ouv.length - 1].date) + '"></div>' + (pochesListe().length ? "</div>" + blocPochesOuverture() : '<div><label>' + esc(ap.nom) + ' au 31 décembre (F)</label><input id="o_part" inputmode="numeric" data-montant></div></div>') + '<button class="principal" id="o_part_ok">Enregistrer ce solde de départ</button>';
     } else {
       h += '<div class="ligne"><div><label>Date d\'ouverture</label><input id="o_date" type="date" value="' + p.annee + '-01-01"></div>' +
         '<div><label>Caisse au 31 décembre (F)</label><input id="o_caisse" inputmode="numeric" data-montant></div>' +
@@ -495,7 +505,8 @@
         '<div><label>Épargne au 31 décembre (F)</label><input id="o_epargne" inputmode="numeric" data-montant></div>' +
         (ap.actif && !pochesListe().length ? '<div><label>' + esc(ap.nom) + ' au 31 décembre (F)</label><input id="o_part" inputmode="numeric" data-montant></div>' : "") + '</div>' +
         (ap.actif && pochesListe().length ? blocPochesOuverture() : "");
-      if (peutSaisir()) h += '<button class="principal" id="o_ouvrir">Enregistrer les soldes de départ</button>';
+      if (peutTout()) h += '<button class="principal" id="o_ouvrir">Enregistrer les soldes de départ</button>';
+      else if (estAdjoint()) h += '<div class="message info">Les soldes de départ se saisissent avec la clé de saisie.</div>';
     }
     h += '<div id="msgOuv"></div></section>';
     contenu.innerHTML = h;
@@ -723,7 +734,7 @@
   function vueDepenses() {
     var h = '<section class="carte"><h2>Dépenses</h2>';
     if (!peutSaisir()) { contenu.innerHTML = h + "<p>Lecture seule.</p></section>" + sectionDernieres("depense"); return; }
-    h += '<label>Type de dépense</label><select id="d_mode"><option value="dimanche">Dépense du dimanche</option><option value="fonctionnement">Charge de fonctionnement (assurance, réparations…)</option><option value="fin_de_mois">Soutiens de fin de mois</option></select><div id="d_form"></div><div id="msgD"></div></section>';
+    h += '<label>Type de dépense</label><select id="d_mode"><option value="dimanche">Dépense du dimanche</option><option value="fonctionnement">Charge de fonctionnement (assurance, réparations…)</option>' + (sansSalaires() ? "" : '<option value="fin_de_mois">Soutiens de fin de mois</option>') + '</select><div id="d_form"></div><div id="msgD"></div></section>';
     contenu.innerHTML = h + sectionDernieres("depense");
     document.getElementById("d_mode").onchange = formDepense;
     formDepense();
@@ -761,7 +772,7 @@
   }
 
   function optionsCategories(mode) {
-    return P.depenses.filter(function (c) { return c.modes.indexOf(mode) >= 0 && !c.auto && !c.masque; }).map(function (c) { return '<option value="' + c.code + '">' + esc(c.libelle) + "</option>"; }).join("");
+    return P.depenses.filter(function (c) { return c.modes.indexOf(mode) >= 0 && !c.auto && !c.masque && !(estAdjoint() && CATEGORIES_RESERVEES[c.code]); }).map(function (c) { return '<option value="' + c.code + '">' + esc(c.libelle) + "</option>"; }).join("");
   }
 
   function formDepense() {
@@ -911,7 +922,7 @@
     function libMouv(k) { return C.MOUVEMENTS[k].libelle.replace("le compte à part", "« " + ap.nom + " »").replace("du compte à part", "de « " + ap.nom + " »"); }
     if (peutSaisir()) {
       h += '<div class="ligne"><div><label>Date</label><input id="m_date" type="date" value="' + aujourdhui() + '"></div>' +
-        '<div><label>Mouvement</label><select id="m_nat">' + Object.keys(C.MOUVEMENTS).filter(function (k) { return ap.actif || !C.MOUVEMENTS[k].aPart; }).map(function (k) { return '<option value="' + k + '">' + esc(libMouv(k)) + "</option>"; }).join("") + "</select></div>" +
+        '<div><label>Mouvement</label><select id="m_nat">' + Object.keys(C.MOUVEMENTS).filter(function (k) { return (ap.actif || !C.MOUVEMENTS[k].aPart) && !(estAdjoint() && MOUVEMENTS_RESERVES[k]); }).map(function (k) { return '<option value="' + k + '">' + esc(libMouv(k)) + "</option>"; }).join("") + "</select></div>" +
         '<div id="m_mt_bloc"><label>Montant (F)</label><input id="m_mt" inputmode="numeric" data-montant></div><div><label>Note ou n° de bordereau</label><input id="m_note"></div></div>' +
         (poches.length ? '<div id="m_poches" hidden><p class="petit">Montant par poche : remplissez seulement les poches concernées, puis enregistrez une seule fois.</p>' + champsPoches("m_pp") + "</div>" : "") +
         '<button class="principal" id="m_ok">Enregistrer le mouvement</button><div id="msgM"></div>';
@@ -1133,7 +1144,7 @@
       var t = '<table class="journal"><thead><tr><th>Date</th><th>Libellé</th><th>Débit</th><th>Crédit</th><th class="n">Montant</th><th class="ecran-seul"></th></tr></thead><tbody>';
       l.forEach(function (e) {
         var bouton = "";
-        if (peutSaisir() && e.type !== "annulation" && !annulee(e.ref) && !vus[e.ref]) { bouton = '<button class="danger" data-ref="' + esc(e.ref) + '">Annuler l\'opération</button>'; vus[e.ref] = true; }
+        if (peutSaisir() && e.type !== "annulation" && e.type !== "reserve" && !annulee(e.ref) && !vus[e.ref]) { bouton = '<button class="danger" data-ref="' + esc(e.ref) + '">Annuler l\'opération</button>'; vus[e.ref] = true; }
         var ann = annulee(e.ref) && e.type !== "annulation";
         if (ann) nbAnn++;
         t += '<tr class="' + (ann ? "annulee" : "") + '"><td>' + dateFr(e.date) + "</td><td>" + esc(e.libelle) + (ann ? '<span class="imprime-seul"> (annulée)</span>' : "") + '</td><td title="' + esc(C.libelleCompte(e.debit)) + '">' + esc(e.debit) + '</td><td title="' + esc(C.libelleCompte(e.credit)) + '">' + esc(e.credit) + '</td><td class="n">' + fmt(e.montant) + '</td><td class="ecran-seul">' + bouton + "</td></tr>";
@@ -1209,7 +1220,8 @@
     var cr = C.compteDeResultat(E.filter(function (e) { return e.type !== "ouverture"; }), debut, fin);
     var bi = C.bilan(E, fin);
     var fl = C.fluxTresorerie(E, debut, fin);
-    var h = '<section class="carte"><h2>États annuels ' + an + " – " + esc(p.nomEglise) + '</h2><p class="petit">Présentation simplifiée à faire valider par un comptable avant tout dépôt.</p><div class="ligne ecran-seul"><div><label>Exercice</label><input id="e_an" type="number" value="' + an + '"></div></div><button class="secondaire ecran-seul" id="e_print">Imprimer les états</button></section>';
+    var h = '<section class="carte"><h2>États annuels ' + an + " – " + esc(p.nomEglise) + '</h2><p class="petit">Présentation simplifiée à faire valider par un comptable avant tout dépôt.</p>' +
+      (sansSalaires() ? '<div class="message info">Avec cette clé, les salaires, cotisations et soutiens par personne ne sont pas affichés : ils sont regroupés par jour, sans noms ni détail par personne (lignes « détail non affiché avec cette clé »). Les soldes, le résultat et le total des dettes restent justes.</div>' : "") + '<div class="ligne ecran-seul"><div><label>Exercice</label><input id="e_an" type="number" value="' + an + '"></div></div><button class="secondaire ecran-seul" id="e_print">Imprimer les états</button></section>';
     h += '<section class="carte"><h2>Compte de résultat (ressources et emplois)</h2>' + tableComptes("Ressources", cr.ressources, cr.totalRessources) + tableComptes("Emplois", cr.emplois, cr.totalEmplois) +
       '<p><strong>' + (cr.resultat >= 0 ? "Excédent" : "Déficit") + " de l'exercice : " + fmt(Math.abs(cr.resultat)) + "</strong></p></section>";
     h += '<section class="carte"><h2>Bilan au 31/12/' + an + "</h2>" + tableComptes("Actif", bi.actif, bi.totalActif) + tableComptes("Fonds et dettes", bi.passif, bi.totalPassif) +
@@ -1253,7 +1265,7 @@
     if (S.modeEssai()) h += '<div class="message info">Mode essai : aucun classeur n\'est branché. Les saisies restent sur cet appareil et ne partiront jamais vers un classeur.</div>';
     h += '<label>Nom de l\'église (imprimé sur le procès-verbal, le registre et les états)</label><input id="r_nom" value="' + esc(cx.nom) + '" placeholder="Ex. : Église … de …">' +
       '<label>Adresse de l\'application web Google (finit par /exec)</label><input id="r_url" inputmode="url" autocomplete="off" value="' + esc(cx.url) + '" placeholder="https://script.google.com/macros/s/…/exec">' +
-      '<label>Clé d\'accès (saisie ou lecture, donnée par le gestionnaire financier)</label><input id="r_cle" type="password" autocomplete="off" placeholder="' + (S.aUneCle() ? "Clé déjà enregistrée : laisser vide pour la garder" : "") + '">' +
+      '<label>Clé d\'accès (saisie, adjoint ou lecture, donnée par le gestionnaire financier)</label><input id="r_cle" type="password" autocomplete="off" placeholder="' + (S.aUneCle() ? "Clé déjà enregistrée : laisser vide pour la garder" : "") + '">' +
       '<button class="principal" id="r_ok">Enregistrer sur cet appareil</button>' +
       (S.modeEssai() ? "" : '<button class="secondaire" id="r_essai">Débrancher le classeur et revenir au mode essai</button>') + '<div id="msgR"></div></section>';
     var nbEssais = S.essaisPresents();

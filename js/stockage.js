@@ -18,7 +18,7 @@
   function nomsPour(url) {
     if (!url) return ESSAI;
     var pre = "compta_eglise_v2_" + empreinte(String(url)) + "_";
-    return { cache: pre + "cache", file: pre + "file", acces: pre + "cle", synchro: pre + "synchro", role: pre + "role", logo: pre + "logo" };
+    return { cache: pre + "cache", file: pre + "file", acces: pre + "cle", synchro: pre + "synchro", role: pre + "role", logo: pre + "logo", refuses: pre + "refuses" };
   }
   var CONNEXION = lireConnexion();
   var URL_SCRIPT = CONNEXION.url || (window.CONFIG && window.CONFIG.urlScript) || "";
@@ -28,6 +28,7 @@
   var CLE_ACCES = NOMS.acces;
   var CLE_SYNCHRO = NOMS.synchro;
   var CLE_ROLE = NOMS.role;
+  var CLE_REFUSES = NOMS.refuses || "compta_eglise_refuses_v1";
   var envoiEnCours = null;
 
   function lireLocal(cle, defaut) {
@@ -36,7 +37,7 @@
   function ecrireLocal(cle, v) { localStorage.setItem(cle, JSON.stringify(v)); }
 
   var etat = {
-    ecritures: [], operations: [], role: null, enAttente: 0,
+    ecritures: [], operations: [], role: null, enAttente: 0, refuses: lireLocal(CLE_REFUSES, []).length,
     derniereSynchro: lireLocal(CLE_SYNCHRO, null), erreur: null, aJour: false, horsLigne: false
   };
   function noterSynchro() { etat.derniereSynchro = new Date().toISOString(); etat.aJour = true; ecrireLocal(CLE_SYNCHRO, etat.derniereSynchro); }
@@ -100,6 +101,10 @@
     return appel({ action: "lire" }).then(function (rep) {
       if (!rep.ok) throw new Error(rep.erreur || "Erreur du script");
       etat.role = rep.role; etat.erreur = null; etat.horsLigne = false;
+      // Saisies refusées autrefois par la clé adjoint : avec la clé de saisie, elles repartent.
+      var refuses = lireLocal(CLE_REFUSES, []);
+      if (rep.role === "saisie" && refuses.length) { ecrireLocal(CLE_FILE, lireLocal(CLE_FILE, []).concat(refuses)); localStorage.removeItem(CLE_REFUSES); }
+      etat.refuses = rep.role === "saisie" ? 0 : refuses.length;
       ecrireLocal(CLE_CACHE, rep.donnees);
       fusionner(rep.donnees);
       noterSynchro();
@@ -116,7 +121,7 @@
 
   // operation = { id, date, type, donnees }, ecritures = [ ... ]
   function enregistrer(operation, ecritures) {
-    if (etat.role !== "saisie") return Promise.reject(new Error("Cette clé ne permet que la lecture."));
+    if (etat.role !== "saisie" && etat.role !== "adjoint") return Promise.reject(new Error("Cette clé ne permet que la lecture."));
     var lot = [{ feuille: "Operations", lignes: [operation] }, { feuille: "Ecritures", lignes: ecritures }];
     if (modeEssai()) {
       var local = lireLocal(CLE_CACHE, { Ecritures: [], Operations: [] });
@@ -153,6 +158,16 @@
     var lot = file[0], id = idLot(lot);
     var envoi = lot.map(function (l) { return { feuille: l.feuille, lignes: l.lignes }; });
     return appel({ action: "ajouter", lots: envoi }).then(function (rep) {
+      if (!rep.ok && rep.refuse) {
+        // Refus définitif pour cette clé (clé adjoint) : la saisie sort de la file pour ne pas bloquer
+        // les suivantes, et reste gardée sur l'appareil ; elle repartira avec la clé de saisie.
+        ecrireLocal(CLE_REFUSES, lireLocal(CLE_REFUSES, []).concat([lot]));
+        ecrireLocal(CLE_FILE, lireLocal(CLE_FILE, []).filter(function (x) { return idLot(x) !== id; }));
+        etat.refuses = lireLocal(CLE_REFUSES, []).length;
+        etat.erreur = "Saisie refusée par cette clé : " + rep.erreur + " Elle reste gardée sur cet appareil.";
+        fusionner(lireLocal(CLE_CACHE, { Ecritures: [], Operations: [] })); // elle sort aussi de l'affichage
+        return envoyerSuivant();
+      }
       if (!rep.ok) throw new Error(rep.erreur || "Erreur du script");
       var cache = lireLocal(CLE_CACHE, { Ecritures: [], Operations: [] });
       envoi.forEach(function (l) { cache[l.feuille] = (cache[l.feuille] || []).concat(l.lignes); });
@@ -175,13 +190,19 @@
   function enregistrerConnexion(nom, url, cle) {
     nom = String(nom || "").trim(); url = String(url || "").trim(); cle = String(cle || "").trim();
     if (url && !FORME_URL.test(url)) return "Adresse refusée : elle doit avoir la forme https://script.google.com/macros/s/…/exec (copiez-la depuis Déployer > Gérer les déploiements, dans le script Google).";
-    if (url && !cle && !lireLocal(nomsPour(url).acces, "")) return "Entrez aussi la clé d'accès (saisie ou lecture).";
+    if (url && !cle && !lireLocal(nomsPour(url).acces, "")) return "Entrez aussi la clé d'accès (saisie, adjoint ou lecture).";
     localStorage.setItem(CLE_CONNEXION, JSON.stringify({ nom: nom, url: url }));
-    if (url && cle) { var n = nomsPour(url); ecrireLocal(n.acces, cle); localStorage.removeItem(n.role); }
+    if (url && cle) { var n = nomsPour(url); if (lireLocal(n.acces, "") !== cle) oublierDonnees(n); ecrireLocal(n.acces, cle); localStorage.removeItem(n.role); }
     return "";
   }
   function connexion() { return { nom: CONNEXION.nom || "", url: URL_SCRIPT }; }
-  function definirCle(cle) { ecrireLocal(CLE_ACCES, cle); localStorage.removeItem(CLE_ROLE); }
+  function definirCle(cle) { if (URL_SCRIPT && lireLocal(CLE_ACCES, "") !== cle) oublierDonnees(NOMS); ecrireLocal(CLE_ACCES, cle); localStorage.removeItem(CLE_ROLE); }
+  // Nouvelle clé : l'appareil oublie la copie du classeur qu'il gardait (une clé adjoint ne doit pas
+  // voir ce qu'une clé de saisie avait reçu). La file des saisies pas encore envoyées est gardée.
+  function oublierDonnees(n) {
+    try { localStorage.removeItem(n.cache); localStorage.removeItem(n.synchro); localStorage.removeItem("compta_eglise_moyen_salaire_v1"); } catch (e) {}
+    if (n === NOMS) { etat.ecritures = []; etat.operations = []; fusionner({ Ecritures: [], Operations: [] }); }
+  }
   function aUneCle() { return !!lireLocal(CLE_ACCES, ""); }
   // Logo de l'église : gardé sur cet appareil seulement, pour ce classeur. Jamais envoyé.
   function logo() { try { return localStorage.getItem(NOMS.logo) || ""; } catch (e) { return ""; } }
