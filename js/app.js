@@ -171,12 +171,12 @@
   // ---------- Bandeau et menu ----------
   var ECRANS = [
     ["accueil", "Accueil"], ["billetage", "Billetage"], ["controle", "Contrôle et PV"], ["depenses", "Dépenses"],
-    ["banque", "Caisse et banque"], ["salaires", "Salaires"], ["dons", "Dons et legs"], ["journal", "Journal"],
+    ["banque", "Caisse et banque"], ["salaires", "Salaires"], ["dons", "Dons et legs"], ["journal", "Journal"], ["livres", "Grand livre et balance"],
     ["etats", "États annuels"], ["ouverture", "Ouverture"], ["parametres", "Paramètres"], ["reglages", "Accès"]
   ];
 
   function menu() {
-    document.getElementById("menu").innerHTML = ECRANS.filter(function (e) { return !(sansSalaires() && e[0] === "salaires"); }).map(function (e) {
+    document.getElementById("menu").innerHTML = ECRANS.filter(function (e) { return !(sansSalaires() && e[0] === "salaires") && !(estAdjoint() && e[0] === "parametres"); }).map(function (e) {
       return '<button data-ecran="' + e[0] + '" class="' + (e[0] === ecranActuel ? "actif" : "") + '">' + e[1] + "</button>";
     }).join("");
     Array.prototype.forEach.call(document.querySelectorAll("#menu button"), function (b) {
@@ -199,7 +199,7 @@
   }
 
   function aller(ecran) {
-    if (!VUES[ecran] || (ecran === "salaires" && sansSalaires())) ecran = "accueil";
+    if (!VUES[ecran] || (ecran === "salaires" && sansSalaires()) || (ecran === "parametres" && estAdjoint())) ecran = "accueil";
     ecranActuel = ecran; menu(); VUES[ecran]();
     if (location.hash !== "#" + ecran) { try { history.replaceState(null, "", "#" + ecran); } catch (e) {} }
     try { window.scrollTo(0, 0); } catch (e) {}
@@ -1179,6 +1179,66 @@
     lister();
   }
 
+  // ---------- Grand livre et balance (AUDCIF, art. 19) ----------
+  var periodeLivres = null;
+  function vueLivres() {
+    var p = parametres(), an = String(p.annee);
+    var per = periodeLivres || { debut: an + "-01-01", fin: an + "-12-31", compte: "" };
+    var h = '<section class="carte"><h2 class="ecran-seul">Grand livre et balance</h2>' +
+      '<p class="petit ecran-seul">Tirés des écritures du journal, en partie double. Présentation à faire valider par un comptable.</p>' +
+      (sansSalaires() ? '<div class="message info ecran-seul">Avec cette clé, les salaires, cotisations et soutiens par personne ne sont pas détaillés : ils sont regroupés dans les comptes 6619 et 4719. Les totaux restent justes.</div>' : "") +
+      '<div class="ligne ecran-seul"><div><label>Du</label><input id="l_debut" type="date" value="' + per.debut + '"></div><div><label>Au</label><input id="l_fin" type="date" value="' + per.fin + '"></div></div>' +
+      '<div id="l_tete" class="imprime-seul"></div><h2>Balance générale des comptes</h2><div id="l_balance"></div>' +
+      '<h2>Grand livre</h2><div class="ecran-seul"><label>Compte</label><select id="l_compte"></select></div><div id="l_gl"></div>' +
+      '<div class="ecran-seul"><button class="secondaire" id="l_print">Imprimer la balance et le grand livre</button> <button class="secondaire" id="l_csv_b">Exporter la balance (CSV pour Excel)</button> <button class="secondaire" id="l_csv_g">Exporter le grand livre (CSV pour Excel)</button></div></section>';
+    contenu.innerHTML = h;
+    function sd(v) { return v ? fmt(Math.abs(v)) + (v > 0 ? " D" : " C") : "0"; }
+    function m(v) { return v ? fmt(v) : ""; }
+    function afficher() {
+      per = periodeLivres = { debut: val("l_debut"), fin: val("l_fin"), compte: val("l_compte") || per.compte };
+      if (!per.debut || !per.fin || per.debut > per.fin) { document.getElementById("l_balance").innerHTML = '<div class="message erreur">Choisissez une période valable.</div>'; return; }
+      var b = C.balance(S.etat.ecritures, per.debut, per.fin), gl = C.grandLivre(S.etat.ecritures, per.debut, per.fin), t = b.totaux;
+      var lg = S.logo();
+      document.getElementById("l_tete").innerHTML = (lg ? '<img class="pv-logo" alt="Logo de l\'église" src="' + lg + '">' : "") +
+        "<h2>Balance et grand livre – " + esc(p.nomEglise) + "</h2><p>Du " + dateFr(per.debut) + " au " + dateFr(per.fin) + " · imprimé le " + dateFr(aujourdhui()) + "</p>";
+      var tb = '<table class="balance"><thead><tr><th rowspan="2">Compte</th><th rowspan="2">Libellé</th><th colspan="2" class="c">Solde à l\'ouverture</th><th colspan="2" class="c">Mouvements de la période</th><th colspan="2" class="c">Solde au ' + dateFr(per.fin) + '</th></tr>' +
+        '<tr><th class="n">Débit</th><th class="n">Crédit</th><th class="n">Débit</th><th class="n">Crédit</th><th class="n">Débit</th><th class="n">Crédit</th></tr></thead><tbody>' +
+        b.lignes.map(function (l) { return "<tr><td>" + esc(l.compte) + "</td><td>" + esc(l.libelle) + '</td><td class="n">' + m(l.ouvD) + '</td><td class="n">' + m(l.ouvC) + '</td><td class="n">' + m(l.mD) + '</td><td class="n">' + m(l.mC) + '</td><td class="n">' + m(l.finD) + '</td><td class="n">' + m(l.finC) + "</td></tr>"; }).join("") +
+        '<tr class="total"><td></td><td>Totaux</td><td class="n">' + fmt(t.ouvD) + '</td><td class="n">' + fmt(t.ouvC) + '</td><td class="n">' + fmt(t.mD) + '</td><td class="n">' + fmt(t.mC) + '</td><td class="n">' + fmt(t.finD) + '</td><td class="n">' + fmt(t.finC) + "</td></tr></tbody></table>" +
+        (b.lignes.length ? (b.equilibree ? '<p class="petit">Balance équilibrée : total des débits = total des crédits, dans chaque paire de colonnes.</p>' : '<div class="message erreur">Balance déséquilibrée : vérifiez les saisies.</div>') : '<p class="petit">Aucune écriture sur cette période.</p>');
+      document.getElementById("l_balance").innerHTML = tb;
+      var sel = document.getElementById("l_compte");
+      sel.innerHTML = '<option value="">Tous les comptes</option>' + gl.map(function (g) { return '<option value="' + esc(g.compte) + '"' + (g.compte === per.compte ? " selected" : "") + ">" + esc(g.compte + " – " + g.libelle) + "</option>"; }).join("");
+      var gs = gl.filter(function (g) { return !per.compte || g.compte === per.compte; });
+      document.getElementById("l_gl").innerHTML = gs.map(function (g) {
+        return '<h3>' + esc(g.compte) + " – " + esc(g.libelle) + '</h3><table class="grand-livre"><thead><tr><th>Date</th><th>Libellé</th><th>Contrepartie</th><th class="n">Débit</th><th class="n">Crédit</th><th class="n">Solde</th></tr></thead><tbody>' +
+          '<tr><td>' + dateFr(per.debut) + '</td><td>Solde à l\'ouverture</td><td></td><td></td><td></td><td class="n">' + sd(g.ouverture) + "</td></tr>" +
+          g.lignes.map(function (l) { return "<tr><td>" + dateFr(l.date) + "</td><td>" + esc(l.libelle) + (l.piece ? " (pièce " + esc(l.piece) + ")" : "") + '</td><td title="' + esc(C.libelleCompte(l.contrepartie)) + '">' + esc(l.contrepartie) + '</td><td class="n">' + m(l.debit) + '</td><td class="n">' + m(l.credit) + '</td><td class="n">' + sd(l.solde) + "</td></tr>"; }).join("") +
+          '<tr class="total"><td></td><td>Totaux de la période</td><td></td><td class="n">' + fmt(g.totalDebit) + '</td><td class="n">' + fmt(g.totalCredit) + '</td><td class="n">' + sd(g.solde) + "</td></tr></tbody></table>";
+      }).join("");
+    }
+    document.getElementById("l_debut").onchange = afficher;
+    document.getElementById("l_fin").onchange = afficher;
+    document.getElementById("l_compte").onchange = function () { per.compte = val("l_compte"); periodeLivres = per; afficher(); };
+    document.getElementById("l_print").onclick = function () { window.print(); };
+    function csv(lignes) { return "\ufeff" + lignes.map(function (r) { return r.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(";"); }).join("\r\n"); }
+    document.getElementById("l_csv_b").onclick = function () {
+      var b = C.balance(S.etat.ecritures, per.debut, per.fin), r = [["Compte", "Libellé", "Ouverture débit", "Ouverture crédit", "Mouvements débit", "Mouvements crédit", "Solde débit", "Solde crédit"]];
+      b.lignes.forEach(function (l) { r.push([l.compte, l.libelle, l.ouvD, l.ouvC, l.mD, l.mC, l.finD, l.finC]); });
+      r.push(["", "Totaux", b.totaux.ouvD, b.totaux.ouvC, b.totaux.mD, b.totaux.mC, b.totaux.finD, b.totaux.finC]);
+      telecharger("balance-" + per.debut + "-au-" + per.fin + ".csv", csv(r), "text/csv");
+    };
+    document.getElementById("l_csv_g").onclick = function () {
+      var r = [["Compte", "Libellé du compte", "Date", "Libellé", "Pièce", "Contrepartie", "Débit", "Crédit", "Solde (positif = débiteur)"]];
+      C.grandLivre(S.etat.ecritures, per.debut, per.fin).forEach(function (g) {
+        r.push([g.compte, g.libelle, per.debut, "Solde à l'ouverture", "", "", "", "", g.ouverture]);
+        g.lignes.forEach(function (l) { r.push([g.compte, g.libelle, l.date, l.libelle, l.piece, l.contrepartie, l.debit, l.credit, l.solde]); });
+      });
+      telecharger("grand-livre-" + per.debut + "-au-" + per.fin + ".csv", csv(r), "text/csv");
+    };
+    afficher();
+  }
+
   function csvJournal(l) {
     var lignes = [["Date", "Libellé", "Compte débité", "Compte crédité", "Montant", "Pièce", "Référence"]];
     l.forEach(function (e) { lignes.push([e.date, e.libelle, e.debit, e.credit, e.montant, e.piece || "", e.ref]); });
@@ -1291,7 +1351,7 @@
     };
   }
 
-  var VUES = { accueil: vueAccueil, ouverture: vueOuverture, parametres: vueParametres, billetage: vueBilletage, controle: vueControle, depenses: vueDepenses, banque: vueBanque, salaires: vueSalaires, dons: vueDons, journal: vueJournal, etats: vueEtats, reglages: vueReglages };
+  var VUES = { accueil: vueAccueil, ouverture: vueOuverture, parametres: vueParametres, billetage: vueBilletage, controle: vueControle, depenses: vueDepenses, banque: vueBanque, salaires: vueSalaires, dons: vueDons, journal: vueJournal, livres: vueLivres, etats: vueEtats, reglages: vueReglages };
 
   // Installation (PWA) et mises à jour
   function brancherServiceWorker() {

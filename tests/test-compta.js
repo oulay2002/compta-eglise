@@ -206,5 +206,42 @@ t("montant réellement remis : caisse baisse du remis, cotisations et ITS dus en
   assert.ok(b1.equilibre && b2.equilibre && C.bilan(ouv.concat(e2), "2027-01-31").equilibre && C.bilan(ouv.concat(e3), "2027-01-31").equilibre);
 });
 
+t("grand-livre et balance : totaux égaux, concordance avec le journal, le compte de résultat et le bilan (ouverture et annulations comprises)", function () {
+  var E = [], n = 0;
+  function op(l) { var r = "OP" + (++n); l.forEach(function (e) { e.ref = r; }); E = E.concat(l); return r; }
+  op(C.ecrituresOuverture("2027-01-01", 500000, 2000000, 100000));
+  op(C.ecrituresBilletage({ date: "2027-01-03", type: "dimanche", detail: detail, taux: 0.12, arrondi: 25 }));
+  op(C.ecrituresDepense({ date: "2027-01-03", mode: "dimanche", categorie: "TELEV", beneficiaire: "Chaîne Exemple", montant: 2500, moyen: "caisse" }));
+  op(C.ecrituresSalaire({ date: "2027-01-31", mois: "2027-01", pasteur: "Salarié Exemple", brut: 120000, its: 3000, moyen: "caisse", remis: 100000 }));
+  var ann = op(C.ecrituresDepense({ date: "2027-02-01", mode: "fonctionnement", categorie: "VEHIC", montant: 15000, moyen: "caisse" }));
+  op(C.ecrituresAnnulation(E, ann, "2027-02-02", "erreur"));
+  op(C.ecrituresMouvement({ date: "2027-02-10", nature: "paiement_cnps", montant: 5000 }));
+  var b = C.balance(E, "2027-01-01", "2027-12-31");
+  assert.ok(b.equilibree, JSON.stringify(b.totaux));
+  var journal = E.filter(function (e) { return e.type !== "ouverture"; }).reduce(function (t, e) { return t + e.montant; }, 0);
+  assert.strictEqual(b.totaux.mD, journal); assert.strictEqual(b.totaux.mC, journal);
+  var ouv = E.filter(function (e) { return e.type === "ouverture"; }).reduce(function (t, e) { return t + e.montant; }, 0);
+  assert.strictEqual(b.totaux.ouvD, ouv);
+  // résultat : classes 6 et 7 de la balance = compte de résultat
+  var cr = C.compteDeResultat(E.filter(function (e) { return e.type !== "ouverture"; }), "2027-01-01", "2027-12-31");
+  var r67 = b.lignes.filter(function (l) { return /^[67]/.test(l.compte); }).reduce(function (t, l) { return t + l.finC - l.finD; }, 0);
+  assert.strictEqual(r67, cr.resultat);
+  // bilan : soldes des classes 1 à 5 = bilan, compte par compte
+  var bi = C.bilan(E, "2027-12-31"), sb = {};
+  bi.actif.forEach(function (l) { sb[l.compte] = l.montant; }); bi.passif.forEach(function (l) { if (l.compte !== "13") sb[l.compte] = -l.montant; });
+  b.lignes.filter(function (l) { return /^[1-5]/.test(l.compte); }).forEach(function (l) { assert.strictEqual(l.finD - l.finC, sb[l.compte] || 0, l.compte); });
+  // grand-livre : solde final de chaque compte = balance ; annulation présente des deux côtés
+  var gl = C.grandLivre(E, "2027-01-01", "2027-12-31");
+  gl.forEach(function (g) { var l = b.lignes.filter(function (x) { return x.compte === g.compte; })[0]; assert.strictEqual(g.solde, l.finD - l.finC, g.compte); assert.strictEqual(g.totalDebit, l.mD); assert.strictEqual(g.totalCredit, l.mC); });
+  var v = gl.filter(function (g) { return g.compte === "624V"; })[0];
+  assert.strictEqual(v.lignes.length, 2); assert.strictEqual(v.solde, 0);
+  // exercice suivant : charges et produits de 2027 arrivent soldés dans le compte 13
+  var b28 = C.balance(E, "2028-01-01", "2028-12-31");
+  assert.ok(b28.equilibree);
+  assert.ok(b28.lignes.every(function (l) { return !/^[67]/.test(l.compte); }));
+  var l13 = b28.lignes.filter(function (l) { return l.compte === "13"; })[0];
+  assert.strictEqual(l13.ouvC - l13.ouvD, cr.resultat);
+});
+
 console.log("\n" + ok + " tests réussis");
 

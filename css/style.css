@@ -185,3 +185,7 @@ table.assur-tot, table.assur-calc { margin: 6px 0; }
 /* Totaux des salaires : libellés sur plusieurs lignes, montants entiers visibles */
 .carte #s_calc table { display: table; width: 100%; }
 .carte #s_calc td:first-child { white-space: normal; }
+/* Balance et grand livre */
+table.balance th.c { text-align: center; }
+table.balance td.n, table.grand-livre td.n { white-space: nowrap; }
+@media print { table.balance, table.grand-livre { font-size: 9pt; } table.grand-livre { page-break-inside: auto; } }

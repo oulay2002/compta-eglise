@@ -194,3 +194,11 @@ Dans Paramètres : la liste des assurances (nom, montant par personne, durée qu
 - La clé adjoint saisit billetages, dépenses du dimanche et de fonctionnement, mouvements (hors CNPS, ITS et restes de salaires) et dons. Elle ne peut ni enregistrer les Paramètres ni les soldes de départ, ni annuler ce qu'elle ne voit pas : le script le refuse. Une saisie refusée reste gardée sur l'appareil et repart avec la clé de saisie.
 - Changer de clé sur un appareil efface la copie du classeur qu'il gardait (les saisies pas encore envoyées restent).
 - Le tri est fait par le script. Une personne à qui la **feuille Google elle-même** est partagée voit tout : vérifiez le bouton « Partager » de la feuille.
+
+## Grand livre et balance (2027.01.16)
+
+- Écran **Grand livre et balance** : tirés des écritures du journal (partie double), pour la période choisie (l'exercice par défaut). Imprimables et exportables en CSV comme le journal.
+- **Balance générale** : pour chaque compte, solde à l'ouverture (débit, crédit), mouvements de la période (débit, crédit), solde à la date de fin (débit, crédit), comme le demande l'Acte uniforme OHADA relatif au droit comptable (AUDCIF), article 19. Les totaux débit et crédit sont égaux dans chaque paire de colonnes ; l'écran le vérifie.
+- **Grand livre** : compte par compte, le solde à l'ouverture, chaque mouvement avec sa contrepartie, le solde progressif et les totaux de la période. Une opération annulée y figure avec sa contre-passation.
+- Les charges et produits (classes 6 et 7) d'un exercice précédent arrivent soldés dans le compte 13 à l'ouverture de l'exercice suivant.
+- Clé adjoint : ni écran Salaires ni écran Paramètres. Clés de lecture et adjoint (avec le script trié) : les salaires sont regroupés dans les comptes 6619 et 4719, sans noms.

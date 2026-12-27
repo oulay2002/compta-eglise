@@ -240,6 +240,54 @@
     return s; // positif = solde débiteur
   }
 
+  // Balance générale (AUDCIF, art. 19) : pour chaque compte, solde à l'ouverture de l'exercice,
+  // cumul des mouvements débiteurs et créditeurs de la période, solde à la date de fin.
+  // Ouverture = écritures d'avant le début + écritures de type « ouverture ». Les charges et produits
+  // (classes 6 et 7) des exercices précédents arrivent soldés dans le compte 13 (résultat non affecté).
+  function balance(ecritures, debut, fin) {
+    var acc = {};
+    function a(c) { return acc[c] = acc[c] || { compte: c, ouv: 0, mD: 0, mC: 0 }; }
+    ecritures.forEach(function (e) {
+      if (fin && e.date > fin) return;
+      var m = e.montant, avant = debut && e.date < debut;
+      if (avant || e.type === "ouverture") {
+        [[e.debit, m], [e.credit, -m]].forEach(function (x) {
+          var c = x[0], k = classe(c);
+          if (avant && (k === "6" || k === "7")) c = "13";
+          a(c).ouv += x[1];
+        });
+      } else { a(e.debit).mD += m; a(e.credit).mC += m; }
+    });
+    var t = { ouvD: 0, ouvC: 0, mD: 0, mC: 0, finD: 0, finC: 0 };
+    var lignes = Object.keys(acc).sort().map(function (c) {
+      var x = acc[c], f = x.ouv + x.mD - x.mC;
+      var l = { compte: c, libelle: libelleCompte(c), ouvD: Math.max(x.ouv, 0), ouvC: Math.max(-x.ouv, 0), mD: x.mD, mC: x.mC, finD: Math.max(f, 0), finC: Math.max(-f, 0) };
+      Object.keys(t).forEach(function (k) { t[k] += l[k]; });
+      return l;
+    }).filter(function (l) { return l.ouvD || l.ouvC || l.mD || l.mC; });
+    return { lignes: lignes, totaux: t, equilibree: t.ouvD === t.ouvC && t.mD === t.mC && t.finD === t.finC };
+  }
+
+  // Grand-livre (AUDCIF, art. 19) : les mouvements de la période, compte par compte, avec le solde
+  // à l'ouverture (même règle que la balance) et le solde progressif.
+  function grandLivre(ecritures, debut, fin) {
+    var b = balance(ecritures, debut, fin), par = {};
+    b.lignes.forEach(function (l) { par[l.compte] = { compte: l.compte, libelle: l.libelle, ouverture: l.ouvD - l.ouvC, lignes: [], totalDebit: 0, totalCredit: 0, solde: l.finD - l.finC }; });
+    ecritures.slice().sort(function (x, y) { return x.date < y.date ? -1 : x.date > y.date ? 1 : 0; }).forEach(function (e) {
+      if ((fin && e.date > fin) || (debut && e.date < debut) || e.type === "ouverture") return;
+      [[e.debit, e.credit, e.montant, 0], [e.credit, e.debit, 0, e.montant]].forEach(function (x) {
+        var g = par[x[0]]; if (!g) return;
+        g.lignes.push({ date: e.date, libelle: e.libelle, piece: e.piece || "", contrepartie: x[1], debit: x[2], credit: x[3], ref: e.ref, type: e.type });
+        g.totalDebit += x[2]; g.totalCredit += x[3];
+      });
+    });
+    return Object.keys(par).sort().map(function (c) {
+      var g = par[c], s = g.ouverture;
+      g.lignes.forEach(function (l) { s += l.debit - l.credit; l.solde = s; });
+      return g;
+    });
+  }
+
   function libelleCompte(c) { return (PLAN.comptes[c] && PLAN.comptes[c].libelle) || ("Compte " + c); }
 
   function compteDeResultat(ecritures, debut, fin) {
@@ -322,7 +370,7 @@
     controleBilletage: controleBilletage, ecrituresOuverture: ecrituresOuverture, ecrituresBilletage: ecrituresBilletage,
     ecrituresDepense: ecrituresDepense, ecrituresMouvement: ecrituresMouvement, ecrituresDon: ecrituresDon,
     calculSalaire: calculSalaire, ecrituresSalaire: ecrituresSalaire, ecrituresAnnulation: ecrituresAnnulation,
-    operationAnnulee: operationAnnulee, soldes: soldes, compteDeResultat: compteDeResultat, bilan: bilan,
+    operationAnnulee: operationAnnulee, soldes: soldes, compteDeResultat: compteDeResultat, bilan: bilan, balance: balance, grandLivre: grandLivre,
     fluxTresorerie: fluxTresorerie, recapMensuel: recapMensuel, verifierEquilibre: verifierEquilibre,
     libelleCompte: libelleCompte, MOUVEMENTS: MOUVEMENTS, soldesPoches: soldesPoches, categorie: categorie
   };
