@@ -119,4 +119,24 @@ t("récapitulatif mensuel", function () {
   assert.strictEqual(r.depensesAutres, 200000);
 });
 
+t("compte à part : mise de côté et retour = virements internes, dépense payée par ce compte", function () {
+  var E = [].concat(
+    C.ecrituresOuverture("2027-01-01", 500000, 1000000, 0, 20000),
+    C.ecrituresMouvement({ id: "M1", date: "2027-01-03", nature: "vers_compte_part", montant: 61000 }),
+    C.ecrituresDepense({ id: "D1", date: "2027-02-01", mode: "fonctionnement", categorie: "ASSURP", beneficiaire: "assureur", montant: 70000, moyen: "apart" }),
+    C.ecrituresMouvement({ id: "M2", date: "2027-02-02", nature: "depuis_compte_part", montant: 5000 }));
+  var s = C.soldes(E);
+  assert.strictEqual(s["5381"], 20000 + 61000 - 70000 - 5000);
+  assert.strictEqual(s["571"], 500000 - 61000 + 5000);
+  var cr = C.compteDeResultat(E.filter(function (e) { return e.type !== "ouverture"; }), "2027-01-01", "2027-12-31");
+  assert.strictEqual(cr.totalEmplois, 70000); // seule l'assurance est une charge
+  assert.strictEqual(C.recapMensuel(E, "2027-01").totalDepenses, 0); // la mise de côté n'est pas une dépense
+  assert.strictEqual(C.recapMensuel(E, "2027-02").depensesAutres, 70000);
+  var fl = C.fluxTresorerie(E, "2027-01-01", "2027-12-31");
+  assert.strictEqual(fl.totalSorties, 70000); assert.strictEqual(fl.totalEntrees, 0);
+  assert.ok(C.bilan(E, "2027-12-31").equilibre);
+  assert.ok(C.verifierEquilibre(E));
+});
+
 console.log("\n" + ok + " tests réussis");
+

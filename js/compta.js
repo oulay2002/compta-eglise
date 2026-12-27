@@ -69,11 +69,12 @@
     return l;
   }
 
-  function ecrituresOuverture(date, soldeCaisse, soldeBanque, soldeEpargne) {
+  function ecrituresOuverture(date, soldeCaisse, soldeBanque, soldeEpargne, soldeAPart) {
     var l = [];
     if (entier(soldeCaisse) > 0) l.push(ligne(date, "Solde de caisse à l'ouverture", "571", "12", soldeCaisse, "OUVERTURE", { type: "ouverture" }));
     if (entier(soldeBanque) > 0) l.push(ligne(date, "Solde de banque à l'ouverture", "5211", "12", soldeBanque, "OUVERTURE", { type: "ouverture" }));
     if (entier(soldeEpargne) > 0) l.push(ligne(date, "Solde d'épargne à l'ouverture", "521E", "12", soldeEpargne, "OUVERTURE", { type: "ouverture" }));
+    if (entier(soldeAPart) > 0) l.push(ligne(date, "Solde du compte à part à l'ouverture", "5381", "12", soldeAPart, "OUVERTURE", { type: "ouverture" }));
     return l;
   }
 
@@ -102,7 +103,7 @@
   function ecrituresDepense(d) {
     var c = categorie(d.categorie);
     if (!c) throw new Error("Catégorie inconnue : " + d.categorie);
-    var tresor = d.moyen === "banque" ? "5211" : "571";
+    var tresor = TRESOR_MOYEN[d.moyen] || "571";
     var lib;
     if (c.precision) {
       var prec = String(d.precision || "").trim() || String(d.beneficiaire || "").trim();
@@ -112,6 +113,9 @@
     return [ligne(d.date, lib, c.compte, tresor, d.montant, d.id, { type: "depense", mode: d.mode, categorie: c.code, piece: d.piece || "", beneficiaire: d.beneficiaire || "" })];
   }
 
+  // Compte de trésorerie selon « Payé par ».
+  var TRESOR_MOYEN = { caisse: "571", banque: "5211", apart: "5381" };
+
   var MOUVEMENTS = {
     versement_banque: { libelle: "Versement des espèces à la banque", debit: "5211", credit: "571" },
     retrait_banque:   { libelle: "Retrait à la banque pour la caisse", debit: "571", credit: "5211" },
@@ -119,13 +123,15 @@
     vers_epargne:     { libelle: "Virement vers le compte d'épargne", debit: "521E", credit: "5211" },
     depuis_epargne:   { libelle: "Virement depuis le compte d'épargne", debit: "5211", credit: "521E" },
     paiement_cnps:    { libelle: "Paiement des cotisations CNPS", debit: "431", credit: "5211" },
-    paiement_its:     { libelle: "Paiement de l'impôt retenu sur salaires (ITS)", debit: "447", credit: "5211" }
+    paiement_its:     { libelle: "Paiement de l'impôt retenu sur salaires (ITS)", debit: "447", credit: "5211" },
+    vers_compte_part:   { libelle: "Mise de côté : de la caisse vers le compte à part", debit: "5381", credit: "571", aPart: true },
+    depuis_compte_part: { libelle: "Retour du compte à part vers la caisse", debit: "571", credit: "5381", aPart: true }
   };
 
   function ecrituresMouvement(m) {
     var def = MOUVEMENTS[m.nature];
     if (!def) throw new Error("Mouvement inconnu : " + m.nature);
-    return [ligne(m.date, def.libelle + (m.note ? " – " + m.note : ""), def.debit, def.credit, m.montant, m.id, { type: "mouvement", nature: m.nature, piece: m.piece || "" })];
+    return [ligne(m.date, (m.libelle || def.libelle) + (m.note ? " – " + m.note : ""), def.debit, def.credit, m.montant, m.id, { type: "mouvement", nature: m.nature, piece: m.piece || "" })];
   }
 
   // don = { id, date, donateur, origine, conditions, forme: "argent"|"nature", moyen, montant, immobilisation, description }
@@ -227,7 +233,7 @@
     return { actif: actif, passif: passif, totalActif: totA, totalPassif: totP, equilibre: totA === totP };
   }
 
-  var TRESO = { "571": 1, "5211": 1, "521E": 1 };
+  var TRESO = { "571": 1, "5211": 1, "521E": 1, "5381": 1 };
 
   // Flux de trésorerie : entrées et sorties de caisse et banque, hors virements internes.
   function fluxTresorerie(ecritures, debut, fin) {

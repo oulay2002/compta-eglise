@@ -165,3 +165,8 @@ node tests/test-classeurs-separes.js
 ```powershell
 node tests/test-code-google.js
 ```
+
+
+## Compte à part (facultatif)
+
+Dans Paramètres, « Nom du compte à part » (par exemple « Microfinance ») fait apparaître un compte de trésorerie de plus : son solde à l'accueil et dans Caisse et banque, son solde de départ dans Ouverture, les mouvements « Mise de côté » et « Retour vers la caisse », et le choix « Payé par » dans Dépenses. Ces mouvements sont des virements internes : ni dépense, ni quote-part. Il ne contient que l'argent de l'église. Laisser le nom vide si l'église n'en a pas besoin. Numéros 5381 (compte à part) et 625P (assurance des pasteurs) à confirmer par un comptable.

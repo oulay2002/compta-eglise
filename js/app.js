@@ -42,7 +42,22 @@
     // Le nom enregistré dans Paramètres (dans le classeur, le même pour tous les appareils)
     // passe avant celui de l'écran Accès ; un nom vide ne remplace rien.
     if (p) Object.keys(p).forEach(function (k) { if (!(k === "nomEglise" && !String(p[k] || "").trim())) r[k] = p[k]; });
+    r.compteAPartNom = String(r.compteAPartNom || "").trim();
+    if (P.comptes["5381"]) P.comptes["5381"].libelle = r.compteAPartNom || "Compte à part (fonds mis de côté)";
     return r;
+  }
+  // Compte à part (par exemple « Microfinance ») : affiché seulement s'il a un nom dans Paramètres
+  // ou s'il a déjà un solde ; une église qui n'en a pas besoin ne le voit nulle part.
+  function compteAPart() {
+    var nom = parametres().compteAPartNom, s = C.soldes(S.etat.ecritures)["5381"] || 0;
+    var utilise = S.etat.ecritures.some(function (e) { return e.debit === "5381" || e.credit === "5381"; });
+    return { actif: !!nom || utilise || s !== 0, nom: nom || "Compte à part" };
+  }
+  function nommerPart(ecr) { var n = compteAPart().nom; ecr.forEach(function (e) { e.libelle = e.libelle.replace("du compte à part", "de « " + n + " »"); }); return ecr; }
+  function optionsPayePar(avecBanqueDabord) {
+    var o = avecBanqueDabord ? '<option value="banque">Banque</option><option value="caisse">Caisse</option>' : '<option value="caisse">Caisse</option><option value="banque">Banque</option>';
+    var ap = compteAPart();
+    return o + (ap.actif ? '<option value="apart">' + esc(ap.nom) + "</option>" : "");
   }
 
   function operations(type) { return S.etat.operations.filter(function (o) { return o.type === type; }); }
@@ -52,7 +67,7 @@
     var op = { id: donnees.id || C.nouvelId("O"), date: date, type: type, donnees: donnees };
     ecritures.forEach(function (e) { e.ref = op.id; });
     var soldesApres = C.soldes(S.etat.ecritures.concat(ecritures));
-    var noms = { "571": "de caisse", "5211": "de banque", "521E": "d'épargne" };
+    var noms = { "571": "de caisse", "5211": "de banque", "521E": "d'épargne", "5381": "du compte « " + compteAPart().nom + " »" };
     for (var c in noms) {
       if ((soldesApres[c] || 0) < 0 && ecritures.some(function (e) { return e.credit === c; })) {
         message(idMessage, "Rien n'est enregistré : le solde " + noms[c] + " deviendrait négatif (" + fmt(soldesApres[c]) + "). Vérifiez le montant, ou saisissez d'abord les soldes de départ dans l'écran Ouverture.", "erreur");
@@ -110,7 +125,7 @@
     var r = C.recapMensuel(S.etat.ecritures, mois);
     var titreSoldes = S.modeEssai() ? "Soldes (mode essai, cet appareil)" : (S.etat.aJour && navigator.onLine ? "Soldes à jour" : "Soldes au dernier relevé" + (S.etat.derniereSynchro ? " du " + dateHeure(S.etat.derniereSynchro) : "") + " : pas à jour");
     var h = '<section class="carte"><h2>' + titreSoldes + '</h2><div class="chiffres">' +
-      chiffre("Caisse", s["571"]) + chiffre("Banque", s["5211"]) + chiffre("Épargne", s["521E"]) +
+      chiffre("Caisse", s["571"]) + chiffre("Banque", s["5211"]) + chiffre("Épargne", s["521E"]) + (compteAPart().actif ? chiffre(compteAPart().nom, s["5381"]) : "") +
       chiffre("Dû à la CNPS", -(s["431"] || 0)) + chiffre("ITS dû aux impôts", -(s["447"] || 0)) + "</div></section>";
     var an = mois.slice(0, 4), cumul = cumulAnnee(S.etat.ecritures, an), p0 = parametres();
     h += '<section class="carte"><h2>Mois en cours (' + mois + ") et cumul de l'année " + an + "</h2>" +
@@ -226,6 +241,8 @@
       '<div><label>Exercice</label><input id="o_annee" type="number" value="' + esc(p.annee) + '"></div></div>';
     h += '<h3>Quote-part</h3><div class="ligne"><div><label>Taux (%)</label><input id="o_taux" type="number" step="0.01" value="' + (p.quotePartTaux * 100) + '"></div>' +
       '<div><label>Arrondi au multiple supérieur de (F)</label><input id="o_arr" type="number" value="' + esc(p.quotePartArrondi) + '"></div></div>';
+    h += '<h3>Compte à part</h3><p class="petit">Pour l\'argent de l\'église mis de côté ailleurs qu\'en caisse ou en banque, par exemple dans une microfinance pour payer des assurances à l\'échéance. Il ne contient que l\'argent de l\'église : un salaire ou un soutien déposé sur le compte d\'une personne reste une dépense payée par la caisse. Laissez vide si l\'église n\'en a pas.</p>' +
+      '<div class="ligne"><div><label>Nom du compte à part</label><input id="o_apart" autocomplete="off" placeholder="Ex. : Microfinance" value="' + esc(p.compteAPartNom) + '"></div></div>';
     h += '<h3>Soutiens de fin de mois</h3><p class="petit">Une ligne par personne : nom, fonction et montant habituel. Retirer une personne ne change rien aux soutiens déjà enregistrés.</p>' +
       '<div class="liste-lignes"><div class="entetes-liste"><span>Nom</span><span>Fonction</span><span>Montant (F)</span><span></span></div><div id="o_soutiens"></div></div><button class="secondaire" id="o_sout_plus" type="button">+ Ajouter une ligne</button>';
     h += '<h3>Salariés de l\'église</h3><p class="petit">Une ligne par salarié, pasteur ou autre : nom, fonction (par exemple pasteur principal, gardien, secrétaire) et salaire brut mensuel.</p>' +
@@ -296,7 +313,7 @@
       var listes = lireListes();
       if (listes.err) { message("msgParam", listes.err, "erreur"); return; }
       var d = {
-        nomEglise: val("o_nom"), annee: num("o_annee"), quotePartTaux: Number(val("o_taux")) / 100, quotePartArrondi: num("o_arr"),
+        nomEglise: val("o_nom"), annee: num("o_annee"), quotePartTaux: Number(val("o_taux")) / 100, quotePartArrondi: num("o_arr"), compteAPartNom: val("o_apart").trim(),
         soutiens: listes.soutiens, pasteurs: listes.pasteurs,
         cnpsRetraiteSalarie: Number(val("o_rs")) / 100, cnpsRetraiteEmployeur: Number(val("o_re")) / 100,
         cnpsPrestationsFamiliales: Number(val("o_pf")) / 100, cnpsMaternite: Number(val("o_mat")) / 100, cnpsAccidentTravail: Number(val("o_at")) / 100
@@ -308,26 +325,37 @@
   // ---------- Ouverture (soldes de départ) ----------
   function vueOuverture() {
     var p = parametres();
-    var ouv = operations("ouverture");
+    var ouv = operations("ouverture"), ap = compteAPart();
     var h = '<section class="carte"><h2>Ouverture de l\'exercice ' + esc(p.annee) + ' : soldes de départ</h2>';
     h += '<p class="petit">Le taux de la quote-part, les soutiens, les salariés et le nom de l\'église se règlent dans l\'écran « Paramètres ».</p>';
     if (ouv.length && !ouv.every(function (o) { return annulee(o.id); })) {
       var d = ouv[ouv.length - 1].donnees;
-      h += '<p>Ouverture enregistrée le ' + dateFr(ouv[ouv.length - 1].date) + " : caisse " + fmt(d.caisse) + ", banque " + fmt(d.banque) + ", épargne " + fmt(d.epargne) + ". Pour la corriger, annulez-la dans le Journal puis saisissez-la de nouveau.</p>";
+      h += '<p>Ouverture enregistrée le ' + dateFr(ouv[ouv.length - 1].date) + " : caisse " + fmt(d.caisse) + ", banque " + fmt(d.banque) + ", épargne " + fmt(d.epargne) + (d.apart ? ", " + esc(ap.nom) + " " + fmt(d.apart) : "") + ". Pour la corriger, annulez-la dans le Journal puis saisissez-la de nouveau.</p>";
+      // Compte à part créé après l'ouverture : son solde de départ se saisit à part.
+      var dejaPart = S.etat.ecritures.some(function (e) { return e.type === "ouverture" && e.debit === "5381" && !annulee(e.ref); });
+      if (ap.actif && !dejaPart && peutSaisir()) h += '<h3>Solde de départ « ' + esc(ap.nom) + ' »</h3><div class="ligne"><div><label>Date</label><input id="o_date_part" type="date" value="' + esc(ouv[ouv.length - 1].date) + '"></div><div><label>' + esc(ap.nom) + ' au 31 décembre (F)</label><input id="o_part" inputmode="numeric" data-montant></div></div><button class="principal" id="o_part_ok">Enregistrer ce solde de départ</button>';
     } else {
       h += '<div class="ligne"><div><label>Date d\'ouverture</label><input id="o_date" type="date" value="' + p.annee + '-01-01"></div>' +
         '<div><label>Caisse au 31 décembre (F)</label><input id="o_caisse" inputmode="numeric" data-montant></div>' +
         '<div><label>Banque au 31 décembre (F)</label><input id="o_banque" inputmode="numeric" data-montant></div>' +
-        '<div><label>Épargne au 31 décembre (F)</label><input id="o_epargne" inputmode="numeric" data-montant></div></div>';
+        '<div><label>Épargne au 31 décembre (F)</label><input id="o_epargne" inputmode="numeric" data-montant></div>' +
+        (ap.actif ? '<div><label>' + esc(ap.nom) + ' au 31 décembre (F)</label><input id="o_part" inputmode="numeric" data-montant></div>' : "") + '</div>';
       if (peutSaisir()) h += '<button class="principal" id="o_ouvrir">Enregistrer les soldes de départ</button>';
     }
     h += '<div id="msgOuv"></div></section>';
     contenu.innerHTML = h;
+    var bpart = document.getElementById("o_part_ok");
+    if (bpart) bpart.onclick = function () {
+      var mt = num("o_part"), date = val("o_date_part");
+      if (!mt) { message("msgOuv", "Indiquez le solde de départ.", "erreur"); return; }
+      enregistrer("ouverture_part", date, { apart: mt }, nommerPart(C.ecrituresOuverture(date, 0, 0, 0, mt)), "msgOuv", vueOuverture);
+    };
     var bo = document.getElementById("o_ouvrir");
     if (bo) bo.onclick = function () {
       var date = val("o_date");
       var d = { caisse: num("o_caisse"), banque: num("o_banque"), epargne: num("o_epargne") };
-      enregistrer("ouverture", date, d, C.ecrituresOuverture(date, d.caisse, d.banque, d.epargne), "msgOuv", vueOuverture);
+      if (ap.actif) d.apart = num("o_part");
+      enregistrer("ouverture", date, d, nommerPart(C.ecrituresOuverture(date, d.caisse, d.banque, d.epargne, d.apart)), "msgOuv", vueOuverture);
     };
   }
   function champTaux(id, lib, v) { return '<div><label>' + esc(lib) + '</label><input id="' + id + '" type="number" step="0.01" value="' + Math.round(v * 10000) / 100 + '"></div>'; }
@@ -541,7 +569,7 @@
     var mode = val("d_mode"), f = document.getElementById("d_form");
     if (mode === "fin_de_mois") {
       var soutiens = lignesListe(parametres().soutiens);
-      var h = '<div class="ligne"><div><label>Date du paiement</label><input id="d_date" type="date" value="' + aujourdhui() + '"></div><div><label>Payé par</label><select id="d_moyen"><option value="caisse">Caisse</option><option value="banque">Banque</option></select></div></div>';
+      var h = '<div class="ligne"><div><label>Date du paiement</label><input id="d_date" type="date" value="' + aujourdhui() + '"></div><div><label>Payé par</label><select id="d_moyen">' + optionsPayePar() + '</select></div></div>';
       if (!soutiens.length) h += '<div class="message info">Ajoutez la liste des soutiens dans l\'écran Paramètres.</div>';
       h += "<table><tr><th>Payer</th><th>Bénéficiaire</th><th>Soutien</th><th class=\"n\">Montant (F)</th></tr>" + soutiens.map(function (s, i) {
         var cat = C.categorie(s[1]) ? s[1] : "AUTRES";
@@ -570,7 +598,7 @@
       '<div id="d_extra" hidden></div>' +
       '<div><label>Bénéficiaire ou objet</label><input id="d_ben"></div>' +
       '<div><label>Montant (F)</label><input id="d_mt" inputmode="numeric" data-montant></div>' +
-      '<div><label>Payé par</label><select id="d_moyen"><option value="caisse">Caisse</option><option value="banque">Banque</option></select></div>' +
+      '<div><label>Payé par</label><select id="d_moyen">' + optionsPayePar() + '</select></div>' +
       '<div><label>N° de pièce justificative</label><input id="d_piece"></div></div><button class="principal" id="d_ok">Enregistrer la dépense</button>';
     // Noms de départements déjà écrits, repris comme suggestions (évite deux orthographes).
     var departements = [];
@@ -622,18 +650,21 @@
   // ---------- Caisse et banque ----------
   function vueBanque() {
     var s = C.soldes(S.etat.ecritures);
-    var h = '<section class="carte"><h2>Caisse et banque</h2><div class="chiffres">' + chiffre("Caisse", s["571"]) + chiffre("Banque", s["5211"]) + chiffre("Épargne", s["521E"]) + "</div>";
+    var ap = compteAPart();
+    var h = '<section class="carte"><h2>Caisse et banque</h2><div class="chiffres">' + chiffre("Caisse", s["571"]) + chiffre("Banque", s["5211"]) + chiffre("Épargne", s["521E"]) + (ap.actif ? chiffre(ap.nom, s["5381"]) : "") + "</div>";
+    function libMouv(k) { return C.MOUVEMENTS[k].libelle.replace("le compte à part", "« " + ap.nom + " »").replace("du compte à part", "de « " + ap.nom + " »"); }
     if (peutSaisir()) {
       h += '<div class="ligne"><div><label>Date</label><input id="m_date" type="date" value="' + aujourdhui() + '"></div>' +
-        '<div><label>Mouvement</label><select id="m_nat">' + Object.keys(C.MOUVEMENTS).map(function (k) { return '<option value="' + k + '">' + esc(C.MOUVEMENTS[k].libelle) + "</option>"; }).join("") + "</select></div>" +
+        '<div><label>Mouvement</label><select id="m_nat">' + Object.keys(C.MOUVEMENTS).filter(function (k) { return ap.actif || !C.MOUVEMENTS[k].aPart; }).map(function (k) { return '<option value="' + k + '">' + esc(libMouv(k)) + "</option>"; }).join("") + "</select></div>" +
         '<div><label>Montant (F)</label><input id="m_mt" inputmode="numeric" data-montant></div><div><label>Note ou n° de bordereau</label><input id="m_note"></div></div>' +
         '<button class="principal" id="m_ok">Enregistrer le mouvement</button><div id="msgM"></div>';
     }
-    h += '<p class="petit">Contrôle chaque mois : le solde Banque ci-dessus doit être égal au solde du relevé bancaire.</p></section>';
+    h += '<p class="petit">Contrôle chaque mois : le solde Banque ci-dessus doit être égal au solde du relevé bancaire.' + (ap.actif ? " Le solde « " + esc(ap.nom) + " » doit être égal à celui du livret ou du relevé de ce compte." : "") + '</p></section>';
     contenu.innerHTML = h + sectionDernieres("mouvement");
     var b = document.getElementById("m_ok");
     if (b) b.onclick = function () {
       var m = { date: val("m_date"), nature: val("m_nat"), montant: num("m_mt"), note: val("m_note") };
+      if (C.MOUVEMENTS[m.nature] && C.MOUVEMENTS[m.nature].aPart) m.libelle = libMouv(m.nature);
       if (!m.montant) { message("msgM", "Indiquez le montant.", "erreur"); return; }
       enregistrer("mouvement", m.date, m, C.ecrituresMouvement(m), "msgM", vueBanque);
     };

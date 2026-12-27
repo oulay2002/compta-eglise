@@ -27,6 +27,9 @@
       // Trésorerie
       "5211":  { libelle: "Banque", statut: "guide" },
       "521E":  { libelle: "Banque, compte d'épargne", statut: "a_confirmer" },
+      // Compte à part : argent mis de côté (par exemple dans une microfinance pour payer des assurances).
+      // Son nom affiché se règle dans Paramètres ; numéro à confirmer par un comptable.
+      "5381":  { libelle: "Compte à part (fonds mis de côté)", statut: "a_confirmer" },
       "571":   { libelle: "Caisse", statut: "guide" },
       // Emplois
       "6050":  { libelle: "Autres achats (culte : vin, piles…)", statut: "guide" },
@@ -43,6 +46,7 @@
       "6384":  { libelle: "Missions", statut: "guide" },
       "624":   { libelle: "Entretien et réparations", statut: "a_confirmer" },
       "625":   { libelle: "Primes d'assurance", statut: "a_confirmer" },
+      "625P":  { libelle: "Primes d'assurance des pasteurs", statut: "a_confirmer" },
       "631":   { libelle: "Frais bancaires", statut: "a_confirmer" },
       "638":   { libelle: "Activités des groupes (chorale…)", statut: "a_confirmer" },
       "6383":  { libelle: "Réceptions", statut: "guide" },
@@ -84,7 +88,8 @@
       { code: "FORMAT",  libelle: "Formation des responsables", compte: "633", modes: ["dimanche", "fonctionnement"] },
       { code: "PMATER",  libelle: "Petit matériel (ustensiles, rallonges…)", compte: "6056", modes: ["dimanche", "fonctionnement"] },
       { code: "REPAR",   libelle: "Entretien et réparations de l'église", compte: "624", modes: ["fonctionnement"] },
-      { code: "ASSUR",   libelle: "Assurances (véhicule du pasteur…)", compte: "625", modes: ["fonctionnement"] },
+      { code: "ASSUR",   libelle: "Assurances (véhicule, bâtiment…)", compte: "625", modes: ["fonctionnement"] },
+      { code: "ASSURP",  libelle: "Assurance des pasteurs", compte: "625P", modes: ["fonctionnement"] },
       // GROUPES : remplacé par « Soutien à un département » ; gardé pour lire les saisies passées.
       { code: "GROUPES", libelle: "Activités des groupes (chorale…)", compte: "638", modes: ["dimanche", "fonctionnement"], masque: true },
       { code: "DEPART",  libelle: "Soutien à un département", compte: "6525", modes: ["dimanche", "fonctionnement"], departement: true },
@@ -119,6 +124,7 @@
     defauts: {
       quotePartTaux: 0.12,          // 12 % des dîmes + offrandes du dimanche
       quotePartArrondi: 100,        // arrondi à la centaine supérieure, comme dans l'Excel 2026
+      compteAPartNom: "",           // vide : pas de compte à part (il n'apparaît nulle part)
       cnpsRetraiteSalarie: 0.063,   // à confirmer auprès de la CNPS
       cnpsRetraiteEmployeur: 0.077,
       cnpsRetraitePlafond: 3375000,
