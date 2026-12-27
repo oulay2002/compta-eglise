@@ -260,7 +260,8 @@
     });
     if (!deb.length || !cre.length) throw new Error("Il faut au moins une ligne au débit et une ligne au crédit.");
     Object.keys(vus).forEach(function (c) { if (/D/.test(vus[c]) && /C/.test(vus[c])) throw new Error("Le compte " + c + " est à la fois au débit et au crédit : ce n'est pas une écriture."); });
-    if (sd !== sc) throw new Error("Écriture déséquilibrée : débits " + sd + " F, crédits " + sc + " F (écart " + Math.abs(sd - sc) + " F). Rien n'est enregistré.");
+    function f(x) { return String(x).replace(/\B(?=(\d{3})+(?!\d))/g, " "); }
+    if (sd !== sc) throw new Error("Écriture déséquilibrée : débits " + f(sd) + " F, crédits " + f(sc) + " F (écart " + f(Math.abs(sd - sc)) + " F). Rien n'est enregistré.");
     var r = [], a = 0, b = 0;
     deb = deb.map(function (x) { return x.slice(); }); cre = cre.map(function (x) { return x.slice(); });
     while (a < deb.length && b < cre.length) {

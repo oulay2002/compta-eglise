@@ -202,3 +202,10 @@ Dans Paramètres : la liste des assurances (nom, montant par personne, durée qu
 - **Grand livre** : compte par compte, le solde à l'ouverture, chaque mouvement avec sa contrepartie, le solde progressif et les totaux de la période. Une opération annulée y figure avec sa contre-passation.
 - Les charges et produits (classes 6 et 7) d'un exercice précédent arrivent soldés dans le compte 13 à l'ouverture de l'exercice suivant.
 - Clé adjoint : ni écran Salaires ni écran Paramètres. Clés de lecture et adjoint (avec le script trié) : les salaires sont regroupés dans les comptes 6619 et 4719, sans noms.
+
+## Écriture libre (2027.01.17)
+
+- Dans l'écran **Journal**, avec la clé de saisie seulement : « Passer une écriture libre (comptes au choix) ». Plusieurs lignes, chacune un compte avec un montant au débit ou au crédit ; total des débits = total des crédits, sinon rien n'est enregistré. Même compte des deux côtés, montant nul ou négatif, compte inconnu : refusés. La caisse ou la banque ne peuvent pas passer en négatif.
+- L'écriture va au journal, au grand livre, à la balance, au compte de résultat et au bilan, et s'annule par contre-passation comme les autres.
+- **Modèles** de fin d'exercice : charge à payer (408), son paiement, charge constatée d'avance (476), produit constaté d'avance (477), reclassement. Chaque modèle explique le débit et le crédit choisis. Comptes 408, 476, 477 : plan SYSCOHADA révisé, classe 4. Pas de modèle d'amortissement (registre des immobilisations à faire d'abord).
+- Le script (version du dossier des clés) refuse l'écriture libre à la clé adjoint. Une écriture libre sur un compte de salaires, de cotisations ou de soutiens reste cachée aux clés de lecture et adjoint.

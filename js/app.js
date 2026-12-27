@@ -1243,11 +1243,31 @@
 
   // ---------- Écriture libre (clé de saisie seulement) ----------
   // Pour le comptable : comptes au choix, plusieurs lignes au débit et au crédit, total équilibré.
+  // Modèles d'écritures de fin d'exercice. Comptes 408, 476, 477 : plan SYSCOHADA révisé (classe 4).
+  // Un compte laissé vide est à choisir (le compte de la charge ou du produit concerné).
+  var MODELES_LIBRES = [
+    { code: "charge_a_payer", titre: "Charge à payer (facture pas encore reçue)", libelle: "Charge à payer : ",
+      lignes: [["", "D", "Compte de la charge (6…)"], ["408", "C"]],
+      aide: "La dépense appartient à cette année, mais la facture arrivera plus tard. Au débit, le compte de la charge : la dépense compte dans l'année. Au crédit, 408 : l'église doit cette somme au fournisseur." },
+    { code: "paiement_charge_a_payer", titre: "Paiement d'une charge à payer", libelle: "Paiement de la charge à payer : ",
+      lignes: [["408", "D"], ["571", "C"]],
+      aide: "La facture attendue est payée. Au débit, 408 : la dette disparaît. Au crédit, la caisse (571) ou la banque (5211) : l'argent sort. La charge, elle, a déjà été comptée l'an dernier." },
+    { code: "charge_avance", titre: "Charge payée d'avance (part de l'année suivante)", libelle: "Charge constatée d'avance : ",
+      lignes: [["476", "D"], ["", "C", "Compte de la charge (6…)"]],
+      aide: "Une partie d'une dépense payée cette année concerne l'année suivante (par exemple une assurance). Au crédit, le compte de la charge : cette part sort des charges de l'année. Au débit, 476 : elle attend l'année suivante." },
+    { code: "produit_avance", titre: "Produit reçu d'avance (part de l'année suivante)", libelle: "Produit constaté d'avance : ",
+      lignes: [["", "D", "Compte du produit (7…)"], ["477", "C"]],
+      aide: "Une somme reçue cette année concerne l'année suivante (par exemple un loyer payé d'avance). Au débit, le compte du produit : cette part sort des ressources de l'année. Au crédit, 477 : elle attend l'année suivante." },
+    { code: "reclassement", titre: "Corriger un compte mal choisi (reclassement)", libelle: "Reclassement : ",
+      lignes: [["", "D", "Bon compte"], ["", "C", "Compte choisi par erreur"]],
+      aide: "Un montant a été passé dans le mauvais compte. Au débit, le bon compte ; au crédit, le compte choisi par erreur, du même montant. La caisse et la banque ne bougent pas." }
+  ];
   function blocEcritureLibre() {
     var comptes = Object.keys(P.comptes).filter(function (c) { return c !== "4719" && c !== "6619"; }).sort();
     return '<details class="carte ecran-seul" id="j_libre_bloc"><summary><strong>Passer une écriture libre (comptes au choix)</strong></summary>' +
       '<p class="petit">Pour une écriture que les autres écrans ne font pas : charges à payer en fin d\'année, correction, reclassement… Choisissez les comptes dans la liste ou tapez un numéro. Le total des débits doit égaler le total des crédits.</p>' +
       '<datalist id="j_comptes">' + comptes.map(function (c) { return '<option value="' + esc(c + " – " + C.libelleCompte(c)) + '">'; }).join("") + "</datalist>" +
+      '<label>Modèle (facultatif)</label><select id="l_modele"><option value="">Écriture sans modèle</option>' + MODELES_LIBRES.map(function (m) { return '<option value="' + m.code + '">' + esc(m.titre) + "</option>"; }).join("") + '</select><div id="l_aide" class="message info" hidden></div>' +
       '<div class="ligne"><div><label>Date</label><input id="l_date" type="date" value="' + aujourdhui() + '"></div><div><label>N° de pièce</label><input id="l_piece"></div></div>' +
       '<label>Libellé</label><input id="l_lib" placeholder="Ex. : Facture d\'électricité de décembre, reçue en janvier">' +
       '<div class="liste-libre"><div class="entetes-libre"><span>Compte</span><span>Débit (F)</span><span>Crédit (F)</span><span></span></div><div id="l_lignes">' + ligneLibre() + ligneLibre() + '</div></div>' +
@@ -1272,6 +1292,19 @@
     z.addEventListener("input", totaux);
     z.addEventListener("click", function (ev) { if (ev.target.classList.contains("retirer")) { ev.target.closest(".ligne-libre").remove(); if (!z.querySelector(".ligne-libre")) z.insertAdjacentHTML("beforeend", ligneLibre()); totaux(); } });
     document.getElementById("l_plus").onclick = function () { z.insertAdjacentHTML("beforeend", ligneLibre()); totaux(); };
+    // Un modèle remplit le libellé, les comptes connus et l'explication ; les montants restent à taper.
+    document.getElementById("l_modele").onchange = function () {
+      var m = MODELES_LIBRES.filter(function (x) { return x.code === val("l_modele"); })[0], aide = document.getElementById("l_aide");
+      if (!m) { aide.hidden = true; return; }
+      aide.hidden = false; aide.textContent = m.aide;
+      document.getElementById("l_lib").value = m.libelle;
+      z.innerHTML = m.lignes.map(function () { return ligneLibre(); }).join("");
+      [].forEach.call(z.querySelectorAll(".ligne-libre"), function (l, i) {
+        var x = m.lignes[i], c = l.querySelector(".ll_compte");
+        c.value = x[0] ? x[0] + " – " + C.libelleCompte(x[0]) : ""; if (x[2]) c.placeholder = x[2];
+      });
+      totaux();
+    };
     totaux();
     document.getElementById("l_ok").onclick = function () {
       var lignes = lire().filter(function (l) { return l.compte || l.debit || l.credit; });
