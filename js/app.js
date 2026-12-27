@@ -3,6 +3,9 @@
   var S = window.STOCKAGE, C = window.COMPTA, P = window.PLAN;
   var contenu = document.getElementById("contenu");
   var ecranActuel = "accueil";
+  // Version du code réellement chargé sur cet appareil (la même que VERSION dans sw.js, vérifié par
+  // les tests) : un appareil resté sur une ancienne copie affiche donc l'ancien numéro.
+  var VERSION_APPLI = "2027.01.19";
 
   // ---------- Outils ----------
   function esc(s) { return String(s === undefined || s === null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -197,6 +200,7 @@
     document.getElementById("bandeau").innerHTML = t.join(" ");
     var titre = window.CONFIG.nomAppli || "Comptabilité Église";
     document.getElementById("titre").textContent = titre; document.title = titre; afficherLogo();
+    var pied = document.getElementById("pied"); if (pied) pied.textContent = "Version de l'appli : " + VERSION_APPLI;
   }
 
   function avecClasseur() { return !S.modeEssai() && !S.modeLocal(); }

@@ -265,3 +265,12 @@ t("écriture libre : plusieurs lignes, équilibre exigé, refus des erreurs, ann
 
 console.log("\n" + ok + " tests réussis");
 
+
+// Le numéro affiché dans l'appli doit être celui du cache (sw.js).
+(function () {
+  var fs = require("fs"), path = require("path"), racine = path.join(__dirname, "..");
+  var sw = /var VERSION = "([^"]+)"/.exec(fs.readFileSync(path.join(racine, "sw.js"), "utf8"))[1];
+  var app = /var VERSION_APPLI = "([^"]+)"/.exec(fs.readFileSync(path.join(racine, "js/app.js"), "utf8"))[1];
+  if (sw !== app) { console.error("ÉCHEC version : sw.js " + sw + " ≠ app.js " + app); process.exit(1); }
+  console.log("OK   version affichée = version du cache (" + app + ")");
+})();

@@ -220,3 +220,7 @@ Pour une église qui n'a pas Internet au quotidien. Internet n'est nécessaire q
 - **Protection** : l'appli demande au navigateur de ne pas effacer ses données quand l'appareil manque de place ; le navigateur peut refuser, et vider les données de Chrome efface tout. La sauvegarde copiée ailleurs reste la seule vraie protection.
 - **Quitter le mode sans Internet** n'efface rien : les données restent sur l'appareil et reviennent si l'on choisit de nouveau ce mode.
 - Passer plus tard à un classeur Google : pas encore prévu. Les données tenues sans Internet ne partent pas vers un classeur branché ensuite.
+
+## Numéro de version (2027.01.19)
+
+Le numéro de la version chargée sur l'appareil s'affiche tout en bas de chaque écran (« Version de l'appli : … »), pas à l'impression. Il vient du code réellement chargé : un appareil resté sur une ancienne copie montre l'ancien numéro (les copies d'avant 2027.01.19 n'en montrent aucun). Après « Mettre à jour », le nouveau numéro apparaît.

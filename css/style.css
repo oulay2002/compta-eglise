@@ -200,3 +200,4 @@ table.balance td.n, table.grand-livre td.n { white-space: nowrap; }
 #l_tot { margin: 10px 0 12px; }
 details.sous-bloc { margin: 12px 0; }
 details.sous-bloc > summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+.pied { text-align: center; color: #667; font-size: .85rem; padding: 18px 12px 28px; }
