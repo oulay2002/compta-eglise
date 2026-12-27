@@ -165,5 +165,46 @@ t("catégories : télévision (nom de chaîne), entretien du véhicule, assuranc
   assert.strictEqual(as.montant, 180000); assert.strictEqual(as.credit, "5381");
 });
 
+t("salaire sans retenues : ni ITS, ni CNPS, ni charges ; coût = salaire versé ; libellé le dit", function () {
+  var e = C.ecrituresSalaire({ date: "2027-01-31", mois: "2027-01", pasteur: "Salarié Exemple", brut: 75000, its: 5000, moyen: "caisse", sansRetenues: true });
+  assert.strictEqual(e.length, 1);
+  assert.strictEqual(e[0].montant, 75000); assert.strictEqual(e[0].debit, "6611"); assert.strictEqual(e[0].credit, "571");
+  assert.ok(/retenues non calculées/.test(e[0].libelle));
+  var avec = C.ecrituresSalaire({ date: "2027-01-31", mois: "2027-01", pasteur: "Salarié Exemple", brut: 75000, its: 0, moyen: "caisse" });
+  assert.ok(avec.length > 1 && avec.some(function (x) { return x.credit === "431"; }));
+});
+
+t("montant réellement remis : caisse baisse du remis, cotisations et ITS dus en entier, écart visible", function () {
+  var base = { date: "2027-01-31", mois: "2027-01", pasteur: "Salarié Exemple", brut: 120000, its: 3000, moyen: "caisse" };
+  var c = C.calculSalaire(120000, 3000);
+  function total(l, d, cr) { return l.filter(function (e) { return (!d || e.debit === d) && (!cr || e.credit === cr); }).reduce(function (t, e) { return t + e.montant; }, 0); }
+  // remis = net (par défaut)
+  var e0 = C.ecrituresSalaire(base);
+  assert.strictEqual(total(e0, null, "571"), c.net); assert.strictEqual(total(e0, null, "422"), 0);
+  // remis < net : le reste est dû au salarié
+  var e1 = C.ecrituresSalaire(Object.assign({}, base, { remis: 100000 }));
+  assert.strictEqual(total(e1, null, "571"), 100000); assert.strictEqual(total(e1, null, "422"), c.net - 100000);
+  assert.strictEqual(total(e1, null, "447"), 3000); assert.strictEqual(total(e1, null, "431"), c.cnpsSalarie + c.chargesEglise);
+  assert.strictEqual(total(e1, "6611"), 120000);
+  // remis > net : surplus en charge de l'église (6618), cotisations toujours dues
+  var e2 = C.ecrituresSalaire(Object.assign({}, base, { remis: 120000 }));
+  assert.strictEqual(total(e2, null, "571"), 120000); assert.strictEqual(total(e2, "6618"), 120000 - c.net);
+  assert.strictEqual(total(e2, null, "447"), 3000); assert.strictEqual(total(e2, null, "431"), c.cnpsSalarie + c.chargesEglise);
+  // remis = 0 : tout le net est dû
+  var e3 = C.ecrituresSalaire(Object.assign({}, base, { remis: 0 }));
+  assert.strictEqual(total(e3, null, "571"), 0); assert.strictEqual(total(e3, null, "422"), c.net);
+  // bilan : dettes visibles, et elles baissent quand on paie ; débit = crédit partout
+  var ouv = C.ecrituresOuverture("2027-01-01", 500000, 1000000, 0);
+  var pay = C.ecrituresMouvement({ date: "2027-02-10", nature: "paiement_cnps", montant: 5000 })
+    .concat(C.ecrituresMouvement({ date: "2027-02-10", nature: "reste_salaire_caisse", montant: c.net - 100000 }));
+  var b1 = C.bilan(ouv.concat(e1), "2027-01-31"), b2 = C.bilan(ouv.concat(e1, pay), "2027-02-28");
+  function lib(b, k) { var x = b.passif.filter(function (l) { return l.compte === k; })[0]; return x ? x.libelle + "=" + x.montant : ""; }
+  assert.strictEqual(lib(b1, "422"), "Salaires restant dus aux salariés=" + (c.net - 100000));
+  assert.strictEqual(lib(b1, "447"), "Impôt sur salaires (ITS) à payer=3000");
+  assert.strictEqual(lib(b1, "431"), "Cotisations CNPS à payer=" + (c.cnpsSalarie + c.chargesEglise));
+  assert.strictEqual(lib(b2, "422"), ""); assert.strictEqual(lib(b2, "431"), "Cotisations CNPS à payer=" + (c.cnpsSalarie + c.chargesEglise - 5000));
+  assert.ok(b1.equilibre && b2.equilibre && C.bilan(ouv.concat(e2), "2027-01-31").equilibre && C.bilan(ouv.concat(e3), "2027-01-31").equilibre);
+});
+
 console.log("\n" + ok + " tests réussis");
 

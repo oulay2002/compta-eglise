@@ -176,3 +176,12 @@ Le compte à part peut avoir des **poches** (Paramètres, une ligne par poche, �
 ## Assurances des pasteurs et salariés (facultatif)
 
 Dans Paramètres : la liste des assurances (nom, montant par personne, durée que ce montant couvre), puis des cases à cocher sur la ligne de chaque salarié. Au paiement (catégorie « Assurance des pasteurs et salariés »), l'appli calcule le montant d'un trimestre, d'un semestre ou d'une année et dit si l'argent disponible suffit ; le montant reste modifiable et doit être vérifié avec l'avis de l'assureur. Rien n'est prérempli dans l'appli commune. Numéros 5381, 625P, 6526, 624V et 6388 à confirmer par un comptable.
+
+## Salaires : tous les salariés en une fois
+
+- L'écran **Salaires** affiche tous les salariés de Paramètres, chacun avec son salaire brut, l'ITS retenu, « Payé par » (banque ou caisse) et le **montant réellement remis**. On décoche une personne qu'on ne paie pas ce mois-ci, puis on valide une seule fois. Chaque salaire devient une opération à part dans le Journal (annulable seule).
+- Une personne déjà payée pour le mois est signalée « Déjà payé » et décochée ; la recocher demande un deuxième appui.
+- Si la caisse ou la banque ne suffit pas, rien n'est enregistré.
+- **Montant réellement remis** : prérempli avec le net calculé. La caisse ou la banque baisse de ce montant ; l'ITS et les cotisations CNPS restent dus en entier. Remis inférieur au net : le reste est noté dû au salarié (compte 422, payé ensuite dans Caisse et banque). Remis supérieur au net : le surplus est noté en charge de l'église (compte 6618, **à confirmer** par un fiscaliste : charge ou avance à récupérer). Si l'avance est retenue, une seule écriture de correction pour le total suffit ; les salaires n'ont pas à être ressaisis.
+- **Soumis aux retenues** (case sur chaque salarié dans Paramètres, cochée par défaut) : décochée, ni ITS ni CNPS ne sont calculés et le coût est le salaire versé. Les États annuels affichent alors le total de ces salaires « sans retenues calculées » : cela ne veut pas dire qu'aucune cotisation n'est due. Recocher plus tard ne change pas les mois déjà payés.
+- Dettes visibles au bilan : « Salaires restant dus aux salariés » (422), « Cotisations CNPS à payer » (431), « Impôt sur salaires (ITS) à payer » (447). Elles baissent avec les mouvements de paiement de Caisse et banque.

@@ -130,6 +130,8 @@
     depuis_epargne:   { libelle: "Virement depuis le compte d'épargne", debit: "5211", credit: "521E" },
     paiement_cnps:    { libelle: "Paiement des cotisations CNPS", debit: "431", credit: "5211" },
     paiement_its:     { libelle: "Paiement de l'impôt retenu sur salaires (ITS)", debit: "447", credit: "5211" },
+    reste_salaire_caisse: { libelle: "Paiement d'un reste de salaire dû, par la caisse", debit: "422", credit: "571" },
+    reste_salaire_banque: { libelle: "Paiement d'un reste de salaire dû, par la banque", debit: "422", credit: "5211" },
     vers_compte_part:   { libelle: "Mise de côté : de la caisse vers le compte à part", debit: "5381", credit: "571", aPart: true },
     depuis_compte_part: { libelle: "Retour du compte à part vers la caisse", debit: "571", credit: "5381", aPart: true }
   };
@@ -153,9 +155,12 @@
   }
 
   // Calcul d'un salaire. its = montant de l'impôt retenu, saisi depuis le bulletin.
-  function calculSalaire(brut, its, taux) {
+  // sansRetenues : salarié non soumis aux retenues (pas encore déclaré) : ni ITS, ni CNPS, ni charges
+  // de l'église ; le coût est le salaire versé. Les cotisations restent peut-être dues : rien n'est calculé.
+  function calculSalaire(brut, its, taux, sansRetenues) {
     var t = taux || PLAN.defauts;
     var b = entier(brut);
+    if (sansRetenues) return { brut: b, its: 0, cnpsSalarie: 0, net: b, chargesEglise: 0, sansRetenues: true, detail: {} };
     var basePlafond = Math.min(b, t.cnpsRetraitePlafond);
     var basePetite = Math.min(b, t.cnpsPlafondPetit);
     var retraiteSal = Math.round(basePlafond * t.cnpsRetraiteSalarie);
@@ -174,11 +179,19 @@
 
   // s = { id, date, pasteur, brut, its, taux, moyen: "banque" (par défaut) | "caisse" }
   function ecrituresSalaire(s) {
-    var c = calculSalaire(s.brut, s.its, s.taux);
-    var lib = " – " + (s.pasteur || "") + " (" + (s.mois || s.date.slice(0, 7)) + ")";
+    var c = calculSalaire(s.brut, s.its, s.taux, s.sansRetenues);
+    var lib = " – " + (s.pasteur || "") + " (" + (s.mois || s.date.slice(0, 7)) + ")" + (s.sansRetenues ? ", retenues non calculées" : "");
     var l = [];
     var caisse = s.moyen === "caisse";
-    l.push(ligne(s.date, "Salaire net payé par la " + (caisse ? "caisse" : "banque") + lib, "6611", caisse ? "571" : "5211", c.net, s.id, { type: "salaire" }));
+    var treso = caisse ? "571" : "5211", qui = caisse ? "caisse" : "banque";
+    // remis : ce qui est réellement donné au salarié (par défaut, le net). La caisse ou la banque baisse de ce
+    // montant ; l'ITS et les cotisations restent dus en entier. Moins que le net : le reste est dû au salarié (422).
+    // Plus que le net : le surplus est une charge de l'église (6618, à confirmer : charge ou avance à récupérer).
+    var remis = s.remis === undefined || s.remis === null || s.remis === "" ? c.net : entier(s.remis);
+    var paye = Math.min(remis, c.net);
+    if (paye > 0) l.push(ligne(s.date, "Salaire net payé par la " + qui + lib, "6611", treso, paye, s.id, { type: "salaire" }));
+    if (remis < c.net) l.push(ligne(s.date, "Reste du salaire net, dû au salarié" + lib, "6611", "422", c.net - remis, s.id, { type: "salaire" }));
+    if (remis > c.net) l.push(ligne(s.date, "Versé au-delà du net par la " + qui + " (charge de l'église, à confirmer)" + lib, "6618", treso, remis - c.net, s.id, { type: "salaire" }));
     if (c.its > 0) l.push(ligne(s.date, "ITS retenu, dû aux impôts" + lib, "6611", "447", c.its, s.id, { type: "salaire" }));
     if (c.cnpsSalarie > 0) l.push(ligne(s.date, "Part salariale CNPS et CMU, due" + lib, "6611", "431", c.cnpsSalarie, s.id, { type: "salaire" }));
     if (c.chargesEglise > 0) l.push(ligne(s.date, "Charges sociales de l'église, dues à la CNPS" + lib, "664", "431", c.chargesEglise, s.id, { type: "salaire" }));

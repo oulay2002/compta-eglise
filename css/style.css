@@ -167,3 +167,21 @@ table.assur-tot, table.assur-calc { margin: 6px 0; }
 .liste-poches-param .ligne-poche-param { display: grid; grid-template-columns: minmax(0, 1fr) 40px; gap: 6px; align-items: center; margin-bottom: 6px; }
 .liste-poches-param input { box-sizing: border-box; height: 42px; min-width: 0; }
 .liste-poches-param button.retirer { height: 42px; width: 40px; border: 1px solid var(--bord); border-radius: 6px; background: var(--champ); color: var(--err); font-size: 1rem; cursor: pointer; padding: 0; }
+
+/* Salaires : une ligne par salarié */
+.liste-salaires .ligne-salaire { border: 1px solid var(--ligne); border-radius: 8px; padding: 8px; margin-bottom: 8px; }
+.liste-salaires .ligne-salaire.decoche { opacity: .55; }
+.liste-salaires .sal-nom { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-weight: normal; }
+.liste-salaires .sal-nom input[type=checkbox] { width: 22px; height: 22px; }
+.liste-salaires .sal-champs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.liste-salaires .sal-champs label { font-size: .85rem; margin: 0 0 2px; }
+.liste-salaires .sal-deja { color: var(--err); font-weight: 600; font-size: .9rem; margin-bottom: 6px; }
+.liste-salaires .sal-net { margin-top: 4px; }
+@media (max-width: 560px) { .liste-salaires .sal-champs { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.liste-salaires .sal-ecart.ecart { color: var(--err); font-weight: 600; margin-top: 4px; }
+.lp_ret_l { grid-column: 1 / -1; display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: .95rem; font-weight: normal; }
+.lp_ret_l input[type=checkbox] { width: 20px; height: 20px; }
+.liste-salaires .sal-sansret { color: var(--texte-doux); margin-top: 4px; }
+/* Totaux des salaires : libellés sur plusieurs lignes, montants entiers visibles */
+.carte #s_calc table { display: table; width: 100%; }
+.carte #s_calc td:first-child { white-space: normal; }

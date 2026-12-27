@@ -21,9 +21,9 @@
       "245":   { libelle: "Matériel de transport", statut: "a_confirmer" },
       "244":   { libelle: "Matériel et mobilier", statut: "a_confirmer" },
       // Tiers
-      "422":   { libelle: "Personnel, rémunérations dues", statut: "a_confirmer" },
-      "431":   { libelle: "CNPS, cotisations à payer", statut: "a_confirmer" },
-      "447":   { libelle: "État, impôts retenus sur salaires (ITS)", statut: "a_confirmer" },
+      "422":   { libelle: "Salaires restant dus aux salariés", statut: "a_confirmer" },
+      "431":   { libelle: "Cotisations CNPS à payer", statut: "a_confirmer" },
+      "447":   { libelle: "Impôt sur salaires (ITS) à payer", statut: "a_confirmer" },
       // Trésorerie
       "5211":  { libelle: "Banque", statut: "guide" },
       "521E":  { libelle: "Banque, compte d'épargne", statut: "a_confirmer" },
@@ -62,6 +62,7 @@
       "658":   { libelle: "Autres charges de fonctionnement", statut: "a_confirmer" },
       "6611":  { libelle: "Rémunérations des salariés (pasteurs et autres)", statut: "guide" },
       "664":   { libelle: "Charges sociales (part de l'église)", statut: "guide" },
+      "6618":  { libelle: "Versé au-delà du net de salaire (charge de l'église, à confirmer : charge ou avance)", statut: "a_confirmer" },
       // Ressources
       "70410": { libelle: "Dons en argent", statut: "guide" },
       "70441": { libelle: "Offrandes et quêtes du culte", statut: "guide" },
@@ -134,6 +135,7 @@
       compteAPartPoches: "",        // une poche par ligne (vide : pas de poches)
       assurancesListe: "",          // « nom ; montant par personne ; durée (mois, trimestre, semestre, an) »
       assurancesDroits: "",         // « nom de la personne ; assurance 1 | assurance 2 »
+      sansRetenues: "",             // un nom par ligne : salariés NON soumis aux retenues (ni ITS, ni CNPS)
       cnpsRetraiteSalarie: 0.063,   // à confirmer auprès de la CNPS
       cnpsRetraiteEmployeur: 0.077,
       cnpsRetraitePlafond: 3375000,

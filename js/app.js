@@ -44,7 +44,7 @@
     if (p) Object.keys(p).forEach(function (k) { if (!(k === "nomEglise" && !String(p[k] || "").trim())) r[k] = p[k]; });
     // Réglages ajoutés en 2027.01.12 : si le dernier enregistrement vient d'un appareil encore à l'ancienne
     // version (qui ne les connaît pas), on garde ceux de l'enregistrement précédent au lieu de les perdre.
-    ["compteAPartNom", "compteAPartPoches", "assurancesListe", "assurancesDroits"].forEach(function (k) {
+    ["compteAPartNom", "compteAPartPoches", "assurancesListe", "assurancesDroits", "sansRetenues"].forEach(function (k) {
       if (p && p[k] !== undefined) return;
       S.etat.operations.forEach(function (o) { if (o.type === "parametres" && o.donnees && o.donnees[k] !== undefined) r[k] = o.donnees[k]; });
     });
@@ -351,11 +351,15 @@
         '<input class="ls_mt" aria-label="Montant" placeholder="Montant (F)" inputmode="numeric" data-montant value="' + esc(x[2] || "") + '">' +
         '<button class="retirer" type="button" title="Retirer cette ligne" aria-label="Retirer cette ligne">✕</button></div>';
     }
+    // Salariés non soumis aux retenues : liste à part (un nom par ligne), décochée ici ; cochée par défaut.
+    var sansRet = {}; lignesListe(p.sansRetenues).forEach(function (x) { sansRet[x[0].toLowerCase()] = true; });
     function lignePasteur(x) {
       return '<div class="ligne-personne"><input class="lp_nom" aria-label="Nom" placeholder="Nom" value="' + esc(x[0] || "") + '">' +
         '<input class="lp_fct" aria-label="Fonction" placeholder="Fonction (facultatif)" value="' + esc(x[2] || "") + '">' +
         '<input class="lp_mt" aria-label="Salaire brut" placeholder="Salaire brut (F)" inputmode="numeric" data-montant value="' + esc(x[1] && x[1] !== "0" ? x[1] : "") + '">' +
-        '<button class="retirer" type="button" title="Retirer cette ligne" aria-label="Retirer cette ligne">✕</button><div class="lp_assur" data-nom-initial="' + esc(x[0] || "") + '"></div></div>';
+        '<button class="retirer" type="button" title="Retirer cette ligne" aria-label="Retirer cette ligne">✕</button>' +
+        '<label class="lp_ret_l"><input type="checkbox" class="lp_ret"' + (sansRet[String(x[0] || "").toLowerCase()] ? "" : " checked") + '> Soumis aux retenues (ITS, CNPS)</label>' +
+        '<div class="lp_assur" data-nom-initial="' + esc(x[0] || "") + '"></div></div>';
     }
     function remplir(id, lignes, fabrique, vide) {
       var z = document.getElementById(id);
@@ -425,7 +429,7 @@
     function nettoyer(t) { return String(t || "").replace(/[;\n\r]/g, " ").replace(/\s+/g, " ").trim(); }
     function montantDe(t) { return String(t || "").replace(/[\s\u00a0\u202f.]/g, ""); }
     function lireListes() {
-      var err = "", sout = [], past = [];
+      var err = "", sout = [], past = [], sansR = [];
       document.querySelectorAll("#o_soutiens .ligne-personne").forEach(function (l) {
         var n = nettoyer(l.querySelector(".ls_nom").value), m = montantDe(l.querySelector(".ls_mt").value);
         if (!n && !m) return;
@@ -439,6 +443,7 @@
         if (!n) { err = err || "Salariés : une ligne n'a pas de nom."; return; }
         if (m && !/^\d+$/.test(m)) { err = err || "Salariés : le salaire de " + n + " doit être un nombre."; return; }
         past.push(n + " ; " + (m || "0") + (f ? " ; " + f : ""));
+        var rc = l.querySelector(".lp_ret"); if (rc && !rc.checked) sansR.push(n);
       });
       var assur = [], vus = {};
       document.querySelectorAll("#o_assur .ligne-assur").forEach(function (l) {
@@ -455,7 +460,7 @@
         var a = []; l.querySelectorAll(".lp_assur input.ld").forEach(function (c) { if (c.checked && noms.indexOf(c.getAttribute("data-a")) >= 0) a.push(c.getAttribute("data-a")); });
         if (a.length) dr.push(n + " ; " + a.join(" | "));
       });
-      return { err: err, soutiens: sout.join("\n"), pasteurs: past.join("\n"), assurancesListe: assur.join("\n"), assurancesDroits: dr.join("\n") };
+      return { err: err, soutiens: sout.join("\n"), pasteurs: past.join("\n"), assurancesListe: assur.join("\n"), assurancesDroits: dr.join("\n"), sansRetenues: sansR.join("\n") };
     }
     var bp = document.getElementById("o_param");
     if (bp) bp.onclick = function () {
@@ -463,7 +468,7 @@
       if (listes.err) { message("msgParam", listes.err, "erreur"); return; }
       var d = {
         nomEglise: val("o_nom"), annee: num("o_annee"), quotePartTaux: Number(val("o_taux")) / 100, quotePartArrondi: num("o_arr"), compteAPartNom: val("o_apart").trim(), compteAPartPoches: (function () { var vus = {}; return [].map.call(document.querySelectorAll("#o_poches .lpo_nom"), function (i) { return nettoyer(i.value); }).filter(function (x) { if (!x || vus[x.toLowerCase()]) return false; vus[x.toLowerCase()] = true; return true; }).join("\n"); })(),
-        soutiens: listes.soutiens, pasteurs: listes.pasteurs, assurancesListe: listes.assurancesListe, assurancesDroits: listes.assurancesDroits,
+        soutiens: listes.soutiens, pasteurs: listes.pasteurs, assurancesListe: listes.assurancesListe, assurancesDroits: listes.assurancesDroits, sansRetenues: listes.sansRetenues,
         cnpsRetraiteSalarie: Number(val("o_rs")) / 100, cnpsRetraiteEmployeur: Number(val("o_re")) / 100,
         cnpsPrestationsFamiliales: Number(val("o_pf")) / 100, cnpsMaternite: Number(val("o_mat")) / 100, cnpsAccidentTravail: Number(val("o_at")) / 100
       };
@@ -946,46 +951,125 @@
   }
 
   // ---------- Salaires ----------
+  // Salaires : tous les salariés de Paramètres sur une liste, chacun avec son montant et « Payé par »,
+  // validés en une fois. Une opération par personne (annulable seule dans le Journal).
   function vueSalaires() {
-    var p = parametres(), pasteurs = lignesListe(p.pasteurs);
+    var p = parametres(), pasteurs = lignesListe(p.pasteurs), sansRet = {};
+    lignesListe(p.sansRetenues).forEach(function (x) { sansRet[x[0].toLowerCase()] = true; });
     var h = '<section class="carte"><h2>Salaires des salariés de l\'église</h2><div class="message info">L\'appli calcule et suit les montants dus à la CNPS et aux impôts ; les déclarations restent à faire par l\'église. Taux à confirmer auprès de la CNPS.</div>';
     if (peutSaisir()) {
-      h += '<div class="ligne"><div><label>Salarié</label><select id="s_nom">' + pasteurs.map(function (x, i) { return '<option value="' + i + '">' + esc(x[0]) + (x[2] ? " (" + esc(x[2]) + ")" : "") + "</option>"; }).join("") + '</select></div>' +
-        '<div><label>Mois</label><input id="s_mois" type="month" value="' + aujourdhui().slice(0, 7) + '"></div>' +
-        '<div><label>Date du paiement</label><input id="s_date" type="date" value="' + aujourdhui() + '"></div>' +
-        '<div><label>Payé par</label><select id="s_moyen"><option value="banque">Banque</option><option value="caisse">Caisse</option></select></div>' +
-        '<div><label>Salaire brut (F)</label><input id="s_brut" inputmode="numeric" data-montant></div>' +
-        '<div><label>ITS retenu (F, selon le bulletin)</label><input id="s_its" inputmode="numeric" data-montant value="0"></div></div><div id="s_calc"></div>' +
-        '<button class="principal" id="s_ok">Enregistrer le salaire</button><div id="msgS"></div>';
+      h += '<div class="ligne"><div><label>Mois payé</label><input id="s_mois" type="month" value="' + aujourdhui().slice(0, 7) + '"></div>' +
+        '<div><label>Date du paiement</label><input id="s_date" type="date" value="' + aujourdhui() + '"></div></div>';
       if (!pasteurs.length) h += '<div class="message info">Ajoutez la liste des salariés de l\'église dans l\'écran Paramètres.</div>';
+      else h += '<p class="petit">Décochez une personne qu\'on ne paie pas ce mois-ci. Le salaire brut vient de Paramètres et reste modifiable.</p><div id="s_liste" class="liste-salaires"></div><div id="s_calc"></div>' +
+        '<button class="principal" id="s_ok">Enregistrer les salaires cochés</button><div id="msgS"></div>';
     }
     contenu.innerHTML = h + "</section>" + sectionDernieres("salaire");
     if (!peutSaisir() || !pasteurs.length) return;
     // Mode de paiement retenu pour chaque salarié sur cet appareil (banque par défaut).
     var CLE_MOYEN = "compta_eglise_moyen_salaire_v1", moyens = {};
     try { moyens = JSON.parse(localStorage.getItem(CLE_MOYEN) || "{}") || {}; } catch (e) { moyens = {}; }
-    function remplir() {
-      var x = pasteurs[Number(val("s_nom"))];
-      document.getElementById("s_brut").value = x[1] || ""; formaterCase(document.getElementById("s_brut"), false);
-      document.getElementById("s_moyen").value = moyens[x[0]] === "caisse" ? "caisse" : "banque";
+    // Salaires déjà enregistrés (non annulés) pour un mois : nom -> date du paiement.
+    function dejaPayes(mois) {
+      var r = {};
+      operations("salaire").forEach(function (o) { var d = o.donnees || {}; if (!annulee(o.id) && (d.mois || String(o.date).slice(0, 7)) === mois) r[d.pasteur] = o.date; });
+      return r;
+    }
+    function lignes() {
+      var deja = dejaPayes(val("s_mois"));
+      document.getElementById("s_liste").innerHTML = pasteurs.map(function (x, i) {
+        var dp = deja[x[0]], sr = !!sansRet[x[0].toLowerCase()];
+        return '<div class="ligne-salaire' + (sr ? " sans-retenues" : "") + '" data-i="' + i + '">' +
+          '<label class="sal-nom"><input type="checkbox" class="s_coche"' + (dp ? "" : " checked") + "> <strong>" + esc(x[0]) + "</strong>" + (x[2] ? ' <span class="petit">(' + esc(x[2]) + ")</span>" : "") + "</label>" +
+          (dp ? '<div class="sal-deja">Déjà payé pour ce mois (' + dateFr(dp) + ")</div>" : "") +
+          '<div class="sal-champs"><div><label>Salaire brut (F)</label><input class="s_brut" inputmode="numeric" data-montant value="' + esc(x[1] && x[1] !== "0" ? x[1] : "") + '"></div>' +
+          (sr ? '<div><label>ITS retenu (F)</label><input class="s_its" inputmode="numeric" data-montant value="0" disabled></div>' : '<div><label>ITS retenu (F)</label><input class="s_its" inputmode="numeric" data-montant value="0"></div>') +
+          '<div><label>Payé par</label><select class="s_moyen"><option value="banque">Banque</option><option value="caisse"' + (moyens[x[0]] === "caisse" ? " selected" : "") + ">Caisse</option></select></div>" +
+          '<div><label>Montant réellement remis (F)</label><input class="s_remis" inputmode="numeric" data-montant></div></div>' +
+          '<div class="sal-ecart petit"></div>' +
+          (sr ? '<div class="sal-sansret petit">Retenues non calculées (ni ITS, ni CNPS) : non soumis aux retenues dans Paramètres.</div>' : "") +
+          '<div class="sal-net petit"></div></div>';
+      }).join("");
+      formaterMontants(document.getElementById("s_liste"));
       calc();
     }
-    function calc() {
-      var c = C.calculSalaire(num("s_brut"), num("s_its"), p);
-      document.getElementById("s_calc").innerHTML = '<table style="margin-top:12px"><tr><td>Net versé au salarié (' + (val("s_moyen") === "caisse" ? "caisse" : "banque") + ')</td><td class="n">' + fmt(c.net) + "</td></tr><tr><td>ITS dû aux impôts</td><td class=\"n\">" + fmt(c.its) + "</td></tr><tr><td>Part du salarié due à la CNPS (retraite + CMU)</td><td class=\"n\">" + fmt(c.cnpsSalarie) + "</td></tr><tr><td>Charges de l'église dues à la CNPS</td><td class=\"n\">" + fmt(c.chargesEglise) + '</td></tr><tr class="total"><td>Coût total pour l\'église</td><td class="n">' + fmt(c.brut + c.chargesEglise) + "</td></tr></table>";
+    function lire() {
+      return [].map.call(document.querySelectorAll("#s_liste .ligne-salaire"), function (l) {
+        var x = pasteurs[Number(l.getAttribute("data-i"))];
+        return { l: l, nom: x[0], sr: !!sansRet[x[0].toLowerCase()], coche: l.querySelector(".s_coche").checked, brut: Math.round(Number(l.querySelector(".s_brut").value.replace(/[\s.]/g, "")) || 0),
+          its: Math.round(Number(l.querySelector(".s_its").value.replace(/[\s.]/g, "")) || 0),
+          remisTouche: l.querySelector(".s_remis").hasAttribute("data-touche"), remis: Math.round(Number(l.querySelector(".s_remis").value.replace(/[\s.]/g, "")) || 0), moyen: l.querySelector(".s_moyen").value === "caisse" ? "caisse" : "banque", deja: !!l.querySelector(".sal-deja") };
+      });
     }
-    document.getElementById("s_nom").onchange = remplir;
-    document.getElementById("s_brut").oninput = calc;
-    document.getElementById("s_its").oninput = calc;
-    document.getElementById("s_moyen").onchange = calc;
-    remplir();
+    function calc() {
+      var t = { banque: 0, caisse: 0, its: 0, cnps: 0, charges: 0, n: 0, sr: 0, remis: 0, reste: 0, plus: 0 };
+      lire().forEach(function (r) {
+        var c = C.calculSalaire(r.brut, r.its, p, r.sr);
+        // « Montant réellement remis » : suit le net calculé tant qu'on ne l'a pas changé à la main.
+        var champ = r.l.querySelector(".s_remis");
+        if (!r.remisTouche) { champ.value = r.brut ? String(c.net) : ""; formaterCase(champ, false); r.remis = c.net; }
+        r.l.querySelector(".sal-net").textContent = r.brut ? "Net calculé : " + fmt(c.net) + (r.sr ? "" : " (brut − ITS − part CNPS)") : "";
+        var ec = r.brut ? r.remis - c.net : 0, z = r.l.querySelector(".sal-ecart");
+        z.className = "sal-ecart petit" + (ec ? " ecart" : "");
+        z.textContent = !ec ? "" : ec < 0 ? "Remis " + fmt(-ec) + " de moins que le net : ce reste sera noté dû au salarié." :
+          "Remis " + fmt(ec) + " de plus que le net : noté en charge de l'église, à confirmer (charge ou avance à récupérer). L'ITS et la CNPS restent dus en entier.";
+        if (r.coche && r.brut) { t.remis += r.remis; t.reste += Math.max(0, -ec); t.plus += Math.max(0, ec); }
+        r.l.classList.toggle("decoche", !r.coche);
+        if (!r.coche || !r.brut) return;
+        t.n++; t[r.moyen] += r.remis; t.its += c.its; t.cnps += c.cnpsSalarie; t.charges += c.chargesEglise; if (r.sr) t.sr += c.brut;
+      });
+      document.getElementById("s_calc").innerHTML = '<table style="margin-top:12px"><tr><th colspan="2">' + t.n + " salaire(s) coché(s)</th></tr>" +
+        "<tr><td>Remis, sortie de la banque</td><td class=\"n\">" + fmt(t.banque) + "</td></tr><tr><td>Remis, sortie de la caisse</td><td class=\"n\">" + fmt(t.caisse) + "</td></tr>" +
+        (t.reste ? "<tr><td>Reste dû aux salariés</td><td class=\"n\">" + fmt(t.reste) + "</td></tr>" : "") +
+        (t.plus ? "<tr><td>Versé au-delà du net (à confirmer)</td><td class=\"n\">" + fmt(t.plus) + "</td></tr>" : "") +
+        "<tr><td>ITS dû aux impôts</td><td class=\"n\">" + fmt(t.its) + "</td></tr><tr><td>Parts dues à la CNPS (salariés + église)</td><td class=\"n\">" + fmt(t.cnps + t.charges) + "</td></tr>" +
+        (t.sr ? "<tr><td>Dont salaires sans retenues calculées</td><td class=\"n\">" + fmt(t.sr) + "</td></tr>" : "") + "</table>";
+    }
+    document.getElementById("s_mois").onchange = lignes;
+    document.getElementById("s_liste").addEventListener("input", function (ev) { if (ev.target.classList.contains("s_remis")) ev.target.setAttribute("data-touche", "1"); calc(); });
+    document.getElementById("s_liste").addEventListener("change", calc);
+    lignes();
+    var enCours = false, confirmeDoubles = "";
     document.getElementById("s_ok").onclick = function () {
-      var s = { date: val("s_date"), mois: val("s_mois"), pasteur: pasteurs[Number(val("s_nom"))][0], brut: num("s_brut"), its: num("s_its"), taux: p, moyen: val("s_moyen") === "caisse" ? "caisse" : "banque" };
-      if (!s.brut) { message("msgS", "Indiquez le salaire brut.", "erreur"); return; }
-      moyens[s.pasteur] = s.moyen;
+      if (enCours) return;
+      var date = val("s_date"), mois = val("s_mois"), rs = lire().filter(function (r) { return r.coche; });
+      if (!rs.length) { message("msgS", "Aucun salaire coché.", "erreur"); return; }
+      var sansMontant = rs.filter(function (r) { return !r.brut; })[0];
+      if (sansMontant) { message("msgS", "Indiquez le salaire brut de " + sansMontant.nom + ", ou décochez cette personne.", "erreur"); return; }
+      var doubles = rs.filter(function (r) { return r.deja; }).map(function (r) { return r.nom; });
+      if (doubles.length && confirmeDoubles !== doubles.join("|") + "|" + mois) {
+        confirmeDoubles = doubles.join("|") + "|" + mois;
+        message("msgS", "Rien n'est enregistré : " + doubles.join(", ") + " a (ont) déjà un salaire pour ce mois. Décochez cette personne, ou touchez encore « Enregistrer les salaires cochés » pour payer un deuxième salaire.", "erreur");
+        return;
+      }
+      confirmeDoubles = "";
+      // Préparer toutes les opérations, puis vérifier caisse et banque pour l'ensemble : tout ou rien.
+      var lots = rs.map(function (r) {
+        var its = r.sr ? 0 : r.its;
+        var sal = { date: date, mois: mois, pasteur: r.nom, brut: r.brut, its: its, taux: p, moyen: r.moyen, sansRetenues: r.sr, remis: r.remis };
+        var dn = { date: date, mois: mois, pasteur: r.nom, brut: r.brut, its: its, moyen: r.moyen, remis: r.remis };
+        if (r.sr) dn.sansRetenues = true;
+        var op = { id: C.nouvelId("O"), date: date, type: "salaire", donnees: dn };
+        var ecr = C.ecrituresSalaire(sal); ecr.forEach(function (e) { e.ref = op.id; });
+        return { r: r, op: op, ecr: ecr };
+      });
+      var apres = C.soldes(S.etat.ecritures.concat([].concat.apply([], lots.map(function (x) { return x.ecr; }))));
+      var manque = [["571", "la caisse"], ["5211", "la banque"]].filter(function (c) { return (apres[c[0]] || 0) < 0 && lots.some(function (x) { return x.ecr.some(function (e) { return e.credit === c[0]; }); }); })[0];
+      if (manque) { message("msgS", "Rien n'est enregistré : le solde de " + manque[1] + " deviendrait négatif (" + fmt(apres[manque[0]]) + "). Vérifiez les montants, ou payez une partie par l'autre moyen.", "erreur"); return; }
+      enCours = true; document.getElementById("s_ok").disabled = true;
+      lots.forEach(function (x) { moyens[x.r.nom] = x.r.moyen; });
       try { localStorage.setItem(CLE_MOYEN, JSON.stringify(moyens)); } catch (e) {}
-      var d = { date: s.date, mois: s.mois, pasteur: s.pasteur, brut: s.brut, its: s.its, moyen: s.moyen };
-      enregistrer("salaire", s.date, d, C.ecrituresSalaire(s), "msgS", vueSalaires);
+      // Chaque salaire part dans la file de l'appareil avant tout envoi : une coupure ne perd rien,
+      // et le script ignore une opération reçue deux fois (même identifiant).
+      Promise.all(lots.map(function (x) { return S.enregistrer(x.op, x.ecr); })).then(function () {
+        bandeau(); vueSalaires();
+        var noms = lots.map(function (x) { return x.r.nom; }).join(", ");
+        var etat = S.etat.horsLigne && S.etat.enAttente ? " Pas de connexion : ils sont gardés sur cet appareil et partiront au classeur au retour du réseau." : (S.etat.erreur ? " " + S.etat.erreur : "");
+        message("msgS", lots.length + " salaire(s) enregistré(s), une opération par personne dans le Journal : " + noms + "." + etat, S.etat.erreur || S.etat.horsLigne ? "info" : "ok");
+      }).catch(function (err) {
+        enCours = false; document.getElementById("s_ok").disabled = false;
+        message("msgS", err.message || String(err), "erreur");
+      });
     };
   }
 
@@ -1132,12 +1216,27 @@
       (bi.equilibre ? '<p class="petit">Bilan équilibré.</p>' : '<div class="message erreur">Bilan déséquilibré : vérifiez les saisies.</div>') + "</section>";
     h += '<section class="carte"><h2>Tableau des flux de trésorerie</h2>' + tableComptes("Encaissements", fl.entrees, fl.totalEntrees) + tableComptes("Décaissements", fl.sorties, fl.totalSorties) +
       "<p>Variation de la trésorerie : <strong>" + fmt(fl.variation) + "</strong></p></section>";
+    h += mentionSansRetenues(an);
     h += tableauSoutiens(an);
     var moisL = moisDeLAnnee(E, an);
     h += '<section class="carte"><h2>État des ressources et des dépenses, mois par mois</h2>' + tableRecap(moisL) + "</section>";
     contenu.innerHTML = h;
     document.getElementById("e_an").onchange = function () { anneeEtats = num("e_an"); vueEtats(); };
     document.getElementById("e_print").onclick = function () { window.print(); };
+  }
+
+  // Salaires payés sans retenues calculées (salarié non soumis dans Paramètres) : le bilan ne doit pas
+  // laisser croire qu'aucune cotisation n'est due.
+  function mentionSansRetenues(an) {
+    var tot = 0, noms = {};
+    operations("salaire").forEach(function (o) {
+      var d = o.donnees || {};
+      if (d.sansRetenues && String(o.date).slice(0, 4) === an && !annulee(o.id)) { tot += Number(d.brut) || 0; noms[d.pasteur] = true; }
+    });
+    if (!tot) return "";
+    var n = Object.keys(noms).length;
+    return '<section class="carte"><h2>Salaires sans retenues calculées</h2><p>' + fmt(tot) + " de salaires versés en " + an + " à " + n + " personne" + (n > 1 ? "s" : "") +
+      " sans ITS ni CNPS calculés (non soumis aux retenues dans Paramètres). Cela ne veut pas dire qu'aucune cotisation n'est due : à vérifier avec un comptable.</p></section>";
   }
 
   function tableComptes(titre, lignes, total) {
