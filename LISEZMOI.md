@@ -171,7 +171,7 @@ node tests/test-code-google.js
 
 Dans Paramètres, « Nom du compte à part » (par exemple « Microfinance ») fait apparaître un compte de trésorerie de plus : son solde à l'accueil et dans Caisse et banque, son solde de départ dans Ouverture, les mouvements « Mise de côté » et « Retour vers la caisse », et le choix « Payé par » dans Dépenses. Ces mouvements sont des virements internes : ni dépense, ni quote-part. Il ne contient que l'argent de l'église. Laisser le nom vide si l'église n'en a pas besoin. Numéros 5381 (compte à part) et 625P (assurance des pasteurs) à confirmer par un comptable.
 
-Le compte à part peut avoir des **poches** (Paramètres, une par ligne) : chaque mise de côté, retour vers la caisse ou dépense payée par ce compte se range dans une poche ; l'accueil montre le solde de chaque poche, dont la somme égale toujours le solde du compte. Une dépense qui dépasse sa poche est refusée, même si le compte a assez au total.
+Le compte à part peut avoir des **poches** (Paramètres, une ligne par poche, « + Ajouter une ligne ») : chaque mise de côté, retour vers la caisse ou dépense payée par ce compte se range dans une poche ; l'accueil montre le solde de chaque poche, dont la somme égale toujours le solde du compte. Une dépense qui dépasse sa poche est refusée, même si le compte a assez au total.
 
 ## Assurances des pasteurs et salariés (facultatif)
 

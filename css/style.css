@@ -164,3 +164,6 @@ table.assur-tot, table.assur-calc { margin: 6px 0; }
 .lp_assur .case-assur { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: .95rem; font-weight: normal; }
 .lp_assur input[type=checkbox] { width: 20px; height: 20px; }
 .nw { white-space: nowrap; }
+.liste-poches-param .ligne-poche-param { display: grid; grid-template-columns: minmax(0, 1fr) 40px; gap: 6px; align-items: center; margin-bottom: 6px; }
+.liste-poches-param input { box-sizing: border-box; height: 42px; min-width: 0; }
+.liste-poches-param button.retirer { height: 42px; width: 40px; border: 1px solid var(--bord); border-radius: 6px; background: var(--champ); color: var(--err); font-size: 1rem; cursor: pointer; padding: 0; }
