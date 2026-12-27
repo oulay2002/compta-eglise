@@ -1285,11 +1285,13 @@
         return { compte: code(l.querySelector(".ll_compte").value), debit: Math.round(Number(l.querySelector(".ll_d").value.replace(/[\s.]/g, "")) || 0), credit: Math.round(Number(l.querySelector(".ll_c").value.replace(/[\s.]/g, "")) || 0) };
       });
     }
-    function totaux() {
+    function totaux(garderMessage) {
       var d = 0, c = 0; lire().forEach(function (l) { d += l.debit; c += l.credit; });
+      var ml = document.getElementById("msgL"); if (ml && garderMessage !== true) ml.innerHTML = ""; // un ancien message ne doit pas rester après une correction
       document.getElementById("l_tot").innerHTML = "Débits : <strong>" + fmt(d) + "</strong> · Crédits : <strong>" + fmt(c) + "</strong>" + (d !== c ? ' · <span class="ecart">Écart : ' + fmt(Math.abs(d - c)) + "</span>" : (d ? " · équilibrée" : ""));
     }
     z.addEventListener("input", totaux);
+    ["l_lib", "l_date", "l_piece"].forEach(function (id) { document.getElementById(id).addEventListener("input", function () { document.getElementById("msgL").innerHTML = ""; }); });
     z.addEventListener("click", function (ev) { if (ev.target.classList.contains("retirer")) { ev.target.closest(".ligne-libre").remove(); if (!z.querySelector(".ligne-libre")) z.insertAdjacentHTML("beforeend", ligneLibre()); totaux(); } });
     document.getElementById("l_plus").onclick = function () { z.insertAdjacentHTML("beforeend", ligneLibre()); totaux(); };
     // Un modèle remplit le libellé, les comptes connus et l'explication ; les montants restent à taper.
@@ -1313,7 +1315,7 @@
       var d = { date: val("l_date"), libelle: val("l_lib"), piece: val("l_piece"), lignes: lignes }, ecr;
       try { ecr = C.ecrituresLibre(d); } catch (err) { message("msgL", err.message, "erreur"); return; }
       enregistrer("ecriture_libre", d.date, d, ecr, "msgL", function () {
-        z.innerHTML = ligneLibre() + ligneLibre(); document.getElementById("l_lib").value = ""; document.getElementById("l_piece").value = ""; totaux();
+        z.innerHTML = ligneLibre() + ligneLibre(); document.getElementById("l_lib").value = ""; document.getElementById("l_piece").value = ""; totaux(true);
         var jm = document.getElementById("j_mois"); if (jm) jm.value = d.date.slice(0, 7);
         if (apres) apres();
       }, function () { return "Écriture passée au journal (" + ecr.length + " ligne" + (ecr.length > 1 ? "s" : "") + " débit-crédit)."; });
