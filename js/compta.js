@@ -240,6 +240,39 @@
     return s; // positif = solde débiteur
   }
 
+  // Écriture libre (saisie par un comptable) : plusieurs lignes, chacune un compte avec un montant au
+  // débit ou au crédit ; total des débits = total des crédits. Le moteur ne connaît que des écritures
+  // « un débit, un crédit » : l'écriture est découpée en paires équilibrées, toutes avec le même libellé
+  // et la même référence (l'annulation les contre-passe ensemble).
+  // d = { id, date, libelle, piece, lignes: [{ compte, debit, credit }] }
+  function ecrituresLibre(d) {
+    var lib = String(d.libelle || "").trim(), deb = [], cre = [], sd = 0, sc = 0, vus = {};
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d.date || ""))) throw new Error("Indiquez la date de l'écriture.");
+    if (!lib) throw new Error("Indiquez le libellé de l'écriture.");
+    (d.lignes || []).forEach(function (l, i) {
+      var c = String(l.compte || "").trim(), dv = entier(l.debit), cv = entier(l.credit);
+      if (!c && !dv && !cv) return;
+      if (!c) throw new Error("Ligne " + (i + 1) + " : choisissez un compte.");
+      if (dv < 0 || cv < 0) throw new Error("Ligne " + (i + 1) + " : un montant ne peut pas être négatif.");
+      if ((dv > 0) === (cv > 0)) throw new Error("Ligne " + (i + 1) + " : mettez un montant au débit ou au crédit, pas les deux, et pas zéro.");
+      vus[c] = (vus[c] || "") + (dv ? "D" : "C");
+      if (dv) { deb.push([c, dv]); sd += dv; } else { cre.push([c, cv]); sc += cv; }
+    });
+    if (!deb.length || !cre.length) throw new Error("Il faut au moins une ligne au débit et une ligne au crédit.");
+    Object.keys(vus).forEach(function (c) { if (/D/.test(vus[c]) && /C/.test(vus[c])) throw new Error("Le compte " + c + " est à la fois au débit et au crédit : ce n'est pas une écriture."); });
+    if (sd !== sc) throw new Error("Écriture déséquilibrée : débits " + sd + " F, crédits " + sc + " F (écart " + Math.abs(sd - sc) + " F). Rien n'est enregistré.");
+    var r = [], a = 0, b = 0;
+    deb = deb.map(function (x) { return x.slice(); }); cre = cre.map(function (x) { return x.slice(); });
+    while (a < deb.length && b < cre.length) {
+      var m = Math.min(deb[a][1], cre[b][1]);
+      r.push(ligne(d.date, lib, deb[a][0], cre[b][0], m, d.id, { type: "libre", piece: d.piece || "" }));
+      deb[a][1] -= m; cre[b][1] -= m;
+      if (!deb[a][1]) a++;
+      if (!cre[b][1]) b++;
+    }
+    return r;
+  }
+
   // Balance générale (AUDCIF, art. 19) : pour chaque compte, solde à l'ouverture de l'exercice,
   // cumul des mouvements débiteurs et créditeurs de la période, solde à la date de fin.
   // Ouverture = écritures d'avant le début + écritures de type « ouverture ». Les charges et produits
@@ -370,7 +403,7 @@
     controleBilletage: controleBilletage, ecrituresOuverture: ecrituresOuverture, ecrituresBilletage: ecrituresBilletage,
     ecrituresDepense: ecrituresDepense, ecrituresMouvement: ecrituresMouvement, ecrituresDon: ecrituresDon,
     calculSalaire: calculSalaire, ecrituresSalaire: ecrituresSalaire, ecrituresAnnulation: ecrituresAnnulation,
-    operationAnnulee: operationAnnulee, soldes: soldes, compteDeResultat: compteDeResultat, bilan: bilan, balance: balance, grandLivre: grandLivre,
+    operationAnnulee: operationAnnulee, soldes: soldes, compteDeResultat: compteDeResultat, bilan: bilan, balance: balance, grandLivre: grandLivre, ecrituresLibre: ecrituresLibre,
     fluxTresorerie: fluxTresorerie, recapMensuel: recapMensuel, verifierEquilibre: verifierEquilibre,
     libelleCompte: libelleCompte, MOUVEMENTS: MOUVEMENTS, soldesPoches: soldesPoches, categorie: categorie
   };

@@ -130,10 +130,17 @@ for (const tz of FUSEAUX) {
   refus("l'annulation d'un salaire qu'il ne voit pas", envoi("annulation", "2027-02-28", { ref: sal1[0].lignes[0].id }, C.ecrituresAnnulation(tout.Ecritures, sal1[0].lignes[0].id, "2027-02-28")));
   refus("l'annulation d'une ligne « Opérations réservées »", envoi("annulation", "2027-02-28", { ref: "RESERVE" }, C.ecrituresAnnulation(d.Ecritures, "RESERVE", "2027-02-28")));
   refus("une écriture rattachée à une opération existante", [{ feuille: "Operations", lignes: [] }, { feuille: "Ecritures", lignes: [{ id: id("E"), date: "2027-02-28", libelle: "x", debit: "5211", credit: "571", montant: 1, ref: sal1[0].lignes[0].id }] }]);
+  refus("une écriture libre", envoi("ecriture_libre", "2027-02-28", {}, C.ecrituresLibre({ date: "2027-02-28", libelle: "Reclassement", lignes: [{ compte: "5211", debit: 100 }, { compte: "571", credit: 100 }] })));
+  refus("une écriture libre déguisée en dépense", envoi("depense", "2027-02-28", {}, C.ecrituresLibre({ date: "2027-02-28", libelle: "Reclassement", lignes: [{ compte: "5211", debit: 100 }, { compte: "571", credit: 100 }] })));
   refus("la feuille Parametres", [{ feuille: "Parametres", lignes: [{ cle: "x", valeur: "y" }] }]);
   const ann = envoi("annulation", "2027-02-08", { ref: bil[0].lignes[0].id }, C.ecrituresAnnulation(g.post({ cle: "a", action: "lire" }).donnees.Ecritures, bil[0].lignes[0].id, "2027-02-08"));
   verif(t + "peut annuler sa propre saisie visible", () => g.post({ cle: "a", action: "ajouter", lots: ann }).ok === true);
   verif(t + "clé de saisie : toujours tout permis", () => g.post({ cle: "s", action: "ajouter", lots: envoi("salaire", "2027-02-28", {}, C.ecrituresSalaire({ date: "2027-02-28", pasteur: "Pasteur Exemple", brut: 300000, its: 0, moyen: "banque" })) }).ok === true);
+  g.post({ cle: "s", action: "ajouter", lots: envoi("ecriture_libre", "2027-03-31", { libelle: "Reclassement" }, C.ecrituresLibre({ date: "2027-03-31", libelle: "Reclassement salaire Pasteur Exemple", lignes: [{ compte: "6611", debit: 5000 }, { compte: "5211", credit: 5000 }] })) });
+  g.post({ cle: "s", action: "ajouter", lots: envoi("ecriture_libre", "2027-03-31", { libelle: "Charges à payer" }, C.ecrituresLibre({ date: "2027-03-31", libelle: "Électricité à payer", lignes: [{ compte: "6052", debit: 7000 }, { compte: "408", credit: 7000 }] })) });
+  const dl = g.post({ cle: "l", action: "lire" }).donnees;
+  verif(t + "écriture libre sur un compte de salaires : cachée aux clés de lecture et adjoint", () => !JSON.stringify(dl).includes("Pasteur Exemple") && !dl.Ecritures.some(e => e.debit === "6611"));
+  verif(t + "écriture libre ordinaire : visible aux clés de lecture et adjoint", () => dl.Ecritures.some(e => e.debit === "6052" && e.credit === "408"));
   verif(t + "clé de lecture : toujours refusée en écriture", () => g.post({ cle: "l", action: "ajouter", lots: bil }).ok === false);
 }
 console.log(ok + " contrôles réussis, " + ko + " échec(s) sur " + FUSEAUX.length + " fuseaux");

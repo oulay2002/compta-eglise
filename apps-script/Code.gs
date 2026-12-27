@@ -115,7 +115,7 @@ function lireTout() {
 // Comptes des salaires, cotisations, impôt sur salaires et soutiens par personne. Une opération
 // dont une écriture touche l'un d'eux est « réservée » : elle n'est jamais envoyée à l'adjoint.
 var COMPTES_RESERVES = { "6611": 1, "664": 1, "6618": 1, "422": 1, "431": 1, "447": 1, "6522": 1, "6523": 1, "4719": 1, "6619": 1 };
-var TYPES_INTERDITS_ADJOINT = { salaire: 1, parametres: 1, ouverture: 1, ouverture_part: 1 };
+var TYPES_INTERDITS_ADJOINT = { salaire: 1, parametres: 1, ouverture: 1, ouverture_part: 1, ecriture_libre: 1 };
 var CLES_PARAMETRES_RESERVEES = ["pasteurs", "soutiens", "sansRetenues", "assurancesDroits"];
 // Regroupement : les charges réservées vont sur 6619, les dettes réservées (salaires dus,
 // cotisations, ITS) sur 4719 ; la caisse, la banque, l'épargne et le compte à part gardent leur compte.
@@ -181,10 +181,11 @@ function refusAdjoint(lots) {
     if (lot.feuille !== "Operations" && lot.feuille !== "Ecritures") { motif = "La clé adjoint n'écrit que des opérations."; return; }
     (lot.lignes || []).forEach(function (l) {
       if (motif) return;
-      if (lot.feuille === "Operations" && TYPES_INTERDITS_ADJOINT[l.type]) motif = "La clé adjoint ne permet ni salaires, ni paramètres, ni soldes de départ.";
+      if (lot.feuille === "Operations" && TYPES_INTERDITS_ADJOINT[l.type]) motif = "La clé adjoint ne permet ni salaires, ni paramètres, ni soldes de départ, ni écritures libres.";
       if (lot.feuille === "Ecritures") {
         if (estReservee(l)) motif = "La clé adjoint ne permet ni salaires, ni cotisations, ni soutiens par personne.";
         else if (!ids[String(l.ref)]) motif = "Écriture sans son opération : refusée.";
+        else if (String(l.type) === "libre") motif = "La clé adjoint ne permet pas les écritures libres.";
       }
     });
   });

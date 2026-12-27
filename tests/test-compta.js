@@ -243,5 +243,25 @@ t("grand-livre et balance : totaux égaux, concordance avec le journal, le compt
   assert.strictEqual(l13.ouvC - l13.ouvD, cr.resultat);
 });
 
+t("écriture libre : plusieurs lignes, équilibre exigé, refus des erreurs, annulation, balance et bilan justes", function () {
+  var E = C.ecrituresOuverture("2027-01-01", 100000, 500000, 0); E.forEach(function (e) { e.ref = "O1"; });
+  var l = C.ecrituresLibre({ date: "2027-12-31", libelle: "Charges à payer de décembre", piece: "OD-1", lignes: [{ compte: "6051", debit: 30000 }, { compte: "6052", debit: 20000 }, { compte: "408", credit: 50000 }] });
+  assert.strictEqual(l.length, 2); l.forEach(function (e) { e.ref = "L1"; assert.strictEqual(e.libelle, "Charges à payer de décembre"); assert.strictEqual(e.piece, "OD-1"); });
+  var l2 = C.ecrituresLibre({ date: "2027-12-31", libelle: "Paiement en deux fois", lignes: [{ compte: "408", debit: 50000 }, { compte: "571", credit: 20000 }, { compte: "5211", credit: 30000 }] });
+  l2.forEach(function (e) { e.ref = "L2"; });
+  E = E.concat(l, l2);
+  var b = C.balance(E, "2027-01-01", "2027-12-31"); assert.ok(b.equilibree);
+  var s = C.soldes(E); assert.strictEqual(s["408"] || 0, 0); assert.strictEqual(s["571"], 80000); assert.strictEqual(s["5211"], 470000);
+  assert.ok(C.bilan(E, "2027-12-31").equilibre);
+  var ann = C.ecrituresAnnulation(E, "L2", "2028-01-02", "erreur"); assert.strictEqual(ann.length, 2);
+  var s2 = C.soldes(E.concat(ann)); assert.strictEqual(s2["571"], 100000); assert.strictEqual(s2["408"], -50000);
+  [[{ compte: "571", debit: 0 }, { compte: "5211", credit: 0 }], [{ compte: "571", debit: 10 }, { compte: "571", credit: 10 }],
+   [{ compte: "571", debit: 10 }, { compte: "5211", credit: 9 }], [{ compte: "571", debit: 10 }], [{ compte: "571", debit: 10, credit: 10 }, { compte: "5211", credit: 10 }],
+   [{ compte: "571", debit: -10 }, { compte: "5211", credit: -10 }]].forEach(function (L) {
+    assert.throws(function () { C.ecrituresLibre({ date: "2027-01-01", libelle: "x", lignes: L }); });
+  });
+  assert.throws(function () { C.ecrituresLibre({ date: "2027-01-01", libelle: "", lignes: [{ compte: "571", debit: 1 }, { compte: "5211", credit: 1 }] }); });
+});
+
 console.log("\n" + ok + " tests réussis");
 

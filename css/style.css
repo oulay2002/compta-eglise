@@ -189,3 +189,11 @@ table.assur-tot, table.assur-calc { margin: 6px 0; }
 table.balance th.c { text-align: center; }
 table.balance td.n, table.grand-livre td.n { white-space: nowrap; }
 @media print { table.balance, table.grand-livre { font-size: 9pt; } table.grand-livre { page-break-inside: auto; } }
+/* Écriture libre */
+#j_libre_bloc summary { cursor: pointer; padding: 4px 0; }
+.liste-libre .entetes-libre, .liste-libre .ligne-libre { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1fr) 40px; gap: 6px; align-items: center; }
+.liste-libre .entetes-libre { font-size: .85rem; color: var(--texte-doux); margin-top: 8px; }
+.liste-libre .ligne-libre { margin-bottom: 6px; }
+.liste-libre .ligne-libre input { box-sizing: border-box; height: 42px; min-width: 0; padding: 6px 8px; }
+#l_tot .ecart { color: var(--err); font-weight: 600; }
+@media (max-width: 560px) { .liste-libre .entetes-libre { display: none; } .liste-libre .ligne-libre { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px; border: 1px solid var(--ligne); border-radius: 8px; padding: 6px; } .liste-libre .ligne-libre .ll_compte { grid-column: 1 / 3; } .liste-libre .ligne-libre button.retirer { grid-column: 3; grid-row: 1; } .liste-libre .ll_d::placeholder { } }

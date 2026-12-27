@@ -24,6 +24,11 @@
       "422":   { libelle: "Salaires restant dus aux salariés", statut: "a_confirmer" },
       "431":   { libelle: "Cotisations CNPS à payer", statut: "a_confirmer" },
       "447":   { libelle: "Impôt sur salaires (ITS) à payer", statut: "a_confirmer" },
+      "401":   { libelle: "Fournisseurs", statut: "a_confirmer" },
+      "408":   { libelle: "Fournisseurs, factures non parvenues (charges à payer)", statut: "a_confirmer" },
+      "471":   { libelle: "Compte d'attente (à régulariser)", statut: "a_confirmer" },
+      "476":   { libelle: "Charges constatées d'avance", statut: "a_confirmer" },
+      "477":   { libelle: "Produits constatés d'avance", statut: "a_confirmer" },
       "4719":  { libelle: "Salaires, cotisations et ITS restant dus (détail non affiché avec cette clé)", statut: "interne" },
       // Trésorerie
       "5211":  { libelle: "Banque", statut: "guide" },

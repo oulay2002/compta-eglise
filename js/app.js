@@ -1135,6 +1135,7 @@
   function vueJournal() {
     var mois = aujourdhui().slice(0, 7);
     var h = '<section class="carte"><h2 class="ecran-seul">Journal</h2><div class="ligne ecran-seul"><div><label>Mois</label><input id="j_mois" type="month" value="' + mois + '"></div></div><div id="j_tete" class="imprime-seul"></div><div id="j_liste"></div><div id="msgJ" class="ecran-seul"></div></section>';
+    if (peutTout()) h += blocEcritureLibre();
     contenu.innerHTML = h;
     function lister() {
       var m = val("j_mois");
@@ -1176,6 +1177,7 @@
       document.getElementById("j_sauv").onclick = function () { telecharger("sauvegarde-comptabilite-" + aujourdhui() + ".json", S.exporterSauvegarde(), "application/json"); };
     }
     document.getElementById("j_mois").onchange = lister;
+    brancherEcritureLibre(lister);
     lister();
   }
 
@@ -1237,6 +1239,52 @@
       telecharger("grand-livre-" + per.debut + "-au-" + per.fin + ".csv", csv(r), "text/csv");
     };
     afficher();
+  }
+
+  // ---------- Écriture libre (clé de saisie seulement) ----------
+  // Pour le comptable : comptes au choix, plusieurs lignes au débit et au crédit, total équilibré.
+  function blocEcritureLibre() {
+    var comptes = Object.keys(P.comptes).filter(function (c) { return c !== "4719" && c !== "6619"; }).sort();
+    return '<details class="carte ecran-seul" id="j_libre_bloc"><summary><strong>Passer une écriture libre (comptes au choix)</strong></summary>' +
+      '<p class="petit">Pour une écriture que les autres écrans ne font pas : charges à payer en fin d\'année, correction, reclassement… Choisissez les comptes dans la liste ou tapez un numéro. Le total des débits doit égaler le total des crédits.</p>' +
+      '<datalist id="j_comptes">' + comptes.map(function (c) { return '<option value="' + esc(c + " – " + C.libelleCompte(c)) + '">'; }).join("") + "</datalist>" +
+      '<div class="ligne"><div><label>Date</label><input id="l_date" type="date" value="' + aujourdhui() + '"></div><div><label>N° de pièce</label><input id="l_piece"></div></div>' +
+      '<label>Libellé</label><input id="l_lib" placeholder="Ex. : Facture d\'électricité de décembre, reçue en janvier">' +
+      '<div class="liste-libre"><div class="entetes-libre"><span>Compte</span><span>Débit (F)</span><span>Crédit (F)</span><span></span></div><div id="l_lignes">' + ligneLibre() + ligneLibre() + '</div></div>' +
+      '<button class="secondaire" type="button" id="l_plus">+ Ajouter une ligne</button><div id="l_tot" class="petit"></div>' +
+      '<button class="principal" id="l_ok">Enregistrer l\'écriture</button><div id="msgL"></div></details>';
+  }
+  function ligneLibre() {
+    return '<div class="ligne-libre"><input class="ll_compte" list="j_comptes" aria-label="Compte" placeholder="Compte"><input class="ll_d" inputmode="numeric" data-montant aria-label="Débit" placeholder="Débit"><input class="ll_c" inputmode="numeric" data-montant aria-label="Crédit" placeholder="Crédit"><button class="retirer" type="button" aria-label="Retirer cette ligne">✕</button></div>';
+  }
+  function brancherEcritureLibre(apres) {
+    var z = document.getElementById("l_lignes"); if (!z) return;
+    function code(v) { return String(v || "").trim().split(/\s/)[0].toUpperCase(); }
+    function lire() {
+      return [].map.call(z.querySelectorAll(".ligne-libre"), function (l) {
+        return { compte: code(l.querySelector(".ll_compte").value), debit: Math.round(Number(l.querySelector(".ll_d").value.replace(/[\s.]/g, "")) || 0), credit: Math.round(Number(l.querySelector(".ll_c").value.replace(/[\s.]/g, "")) || 0) };
+      });
+    }
+    function totaux() {
+      var d = 0, c = 0; lire().forEach(function (l) { d += l.debit; c += l.credit; });
+      document.getElementById("l_tot").innerHTML = "Débits : <strong>" + fmt(d) + "</strong> · Crédits : <strong>" + fmt(c) + "</strong>" + (d !== c ? ' · <span class="ecart">Écart : ' + fmt(Math.abs(d - c)) + "</span>" : (d ? " · équilibrée" : ""));
+    }
+    z.addEventListener("input", totaux);
+    z.addEventListener("click", function (ev) { if (ev.target.classList.contains("retirer")) { ev.target.closest(".ligne-libre").remove(); if (!z.querySelector(".ligne-libre")) z.insertAdjacentHTML("beforeend", ligneLibre()); totaux(); } });
+    document.getElementById("l_plus").onclick = function () { z.insertAdjacentHTML("beforeend", ligneLibre()); totaux(); };
+    totaux();
+    document.getElementById("l_ok").onclick = function () {
+      var lignes = lire().filter(function (l) { return l.compte || l.debit || l.credit; });
+      var inconnu = lignes.filter(function (l) { return l.compte && (l.compte === "4719" || l.compte === "6619" || !(P.comptes[l.compte] || /^[1-8][0-9A-Z]{1,7}$/.test(l.compte))); })[0];
+      if (inconnu) { message("msgL", "Compte « " + inconnu.compte + " » refusé : choisissez-le dans la liste ou tapez un numéro du plan de comptes.", "erreur"); return; }
+      var d = { date: val("l_date"), libelle: val("l_lib"), piece: val("l_piece"), lignes: lignes }, ecr;
+      try { ecr = C.ecrituresLibre(d); } catch (err) { message("msgL", err.message, "erreur"); return; }
+      enregistrer("ecriture_libre", d.date, d, ecr, "msgL", function () {
+        z.innerHTML = ligneLibre() + ligneLibre(); document.getElementById("l_lib").value = ""; document.getElementById("l_piece").value = ""; totaux();
+        var jm = document.getElementById("j_mois"); if (jm) jm.value = d.date.slice(0, 7);
+        if (apres) apres();
+      }, function () { return "Écriture passée au journal (" + ecr.length + " ligne" + (ecr.length > 1 ? "s" : "") + " débit-crédit)."; });
+    };
   }
 
   function csvJournal(l) {
